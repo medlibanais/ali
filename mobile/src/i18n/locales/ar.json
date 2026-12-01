@@ -378,6 +378,7 @@
     "couldNotUpdateThe": "تعذّر تحديث كلمة المرور.",
     "setANewPassword": "عيّن كلمة مرور جديدة",
     "thisResetLinkIs": "رابط إعادة التعيين غير صالح أو منتهي الصلاحية.",
+    "checkingLink": "جارٍ التحقق من الرابط…",
     "yourPasswordWasUpdated": "تم تحديث كلمة المرور. سجّل الدخول بالجديدة.",
     "chooseAStrongPassword": "اختر كلمة مرور قوية لا تستخدمها في أي مكان آخر.",
     "newPassword": "كلمة مرور جديدة",

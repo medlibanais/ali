@@ -87,7 +87,7 @@ function makeStore() {
     preloadedState: {
       auth: {
         status: 'ready', userId: 'user-a', email: 'a@x.test', busy: false,
-        error: null, pendingInviteCode: null,
+        error: null, pendingInviteCode: null, recovery: 'none' as const,
       },
     },
   });

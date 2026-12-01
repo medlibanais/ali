@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { useStore } from 'react-redux';
 import { markFirstScreenPainted } from '../lib/bootSplash';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +9,15 @@ import { useLanguageSync } from '../i18n/useLanguageSync';
 import { supabase } from '../lib/supabase';
 import { createQueryClient } from '../lib/queryClient';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { logout, restoreSession, sessionExpired } from '../store/slices/authSlice';
+import {
+  logout,
+  passwordRecoveryDetected,
+  restoreSession,
+  sessionExpired,
+  startPasswordRecovery,
+} from '../store/slices/authSlice';
+import type { RootState } from '../store';
+import { isPasswordRecoveryLink } from '../lib/authLink';
 import { colors, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
@@ -67,11 +76,11 @@ const appStackOptions = themed(() => ({
   animation: 'slide_from_right' as const,
 }));
 
-function AuthNavigator() {
+function AuthNavigator({ initialRouteName }: { initialRouteName?: keyof AuthStackParamList }) {
   useTheme();
   const { t } = useTranslation();
   return (
-    <AuthStack.Navigator screenOptions={hiddenOptions}>
+    <AuthStack.Navigator screenOptions={hiddenOptions} initialRouteName={initialRouteName}>
       <AuthStack.Screen
         name="Login"
         component={LoginScreen}
@@ -225,8 +234,24 @@ export function RootNavigator() {
   const dispatch = useAppDispatch();
   const status = useAppSelector((state) => state.auth.status);
   const userId = useAppSelector((state) => state.auth.userId);
+  const recovery = useAppSelector((state) => state.auth.recovery);
+  const store = useStore<RootState>();
 
   useEffect(() => {
+    // A password reset link (cold start or while the app is open) opens the
+    // new-password screen. Web reads the address bar: the tokens are in the
+    // #hash, which Linking.getInitialURL() may not keep.
+    const handleUrl = (url: string | null) => {
+      if (isPasswordRecoveryLink(url)) dispatch(startPasswordRecovery({ url }));
+    };
+    if (Platform.OS === 'web') {
+      handleUrl(typeof window === 'undefined' ? null : window.location.href);
+    } else {
+      Linking.getInitialURL().then(handleUrl).catch(() => undefined);
+    }
+    const linkSub =
+      Platform.OS === 'web' ? null : Linking.addEventListener('url', ({ url }) => handleUrl(url));
+
     dispatch(restoreSession());
 
     // Keep redux in sync with Supabase auth events (sign-out elsewhere,
@@ -234,25 +259,36 @@ export function RootNavigator() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT' || (!session && event === 'TOKEN_REFRESHED')) {
+      if (event === 'PASSWORD_RECOVERY') {
+        dispatch(passwordRecoveryDetected());
+      } else if (event === 'SIGNED_OUT' || (!session && event === 'TOKEN_REFRESHED')) {
         dispatch(sessionExpired());
       } else if (event === 'SIGNED_IN' && session) {
+        // The reset link signs in too: stay on the new-password screen.
+        if (store.getState().auth.recovery !== 'none') return;
         dispatch(restoreSession());
       }
-      // PASSWORD_RECOVERY is handled by ResetPasswordScreen itself.
     });
-    return () => subscription.unsubscribe();
-  }, [dispatch]);
+    return () => {
+      subscription.unsubscribe();
+      linkSub?.remove();
+    };
+  }, [dispatch, store]);
+
+  // Opened from a "forgot password" email: the sign-in stack, on the
+  // new-password screen, whatever the session says. Same element as the
+  // signed-out branch, so leaving the reset keeps the stack (no remount).
+  if (recovery !== 'none' || status === 'unauthenticated') {
+    return (
+      <View style={styles.fill} onLayout={onAuthPainted}>
+        <AuthNavigator initialRouteName={recovery !== 'none' ? 'ResetPassword' : undefined} />
+      </View>
+    );
+  }
 
   switch (status) {
     case 'restoring':
       return <SplashScreen />;
-    case 'unauthenticated':
-      return (
-        <View style={styles.fill} onLayout={onAuthPainted}>
-          <AuthNavigator />
-        </View>
-      );
     case 'profileUnavailable':
       return (
         <View style={styles.fill} onLayout={onAuthPainted}>

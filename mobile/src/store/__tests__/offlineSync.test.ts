@@ -70,7 +70,7 @@ function makeStore() {
     preloadedState: {
       auth: {
         status: 'signedIn' as never, userId: 'u1', email: null, busy: false,
-        error: null, pendingInviteCode: null,
+        error: null, pendingInviteCode: null, recovery: 'none' as const,
       },
     },
   });
@@ -371,7 +371,7 @@ it('tags the post-sync XP refresh so reward animations do not replay', async () 
         return next(action);
       }),
     preloadedState: {
-      auth: { status: 'signedIn' as never, userId: 'u1', email: null, busy: false, error: null, pendingInviteCode: null },
+      auth: { status: 'signedIn' as never, userId: 'u1', email: null, busy: false, error: null, pendingInviteCode: null, recovery: 'none' as const },
     },
   });
   reportOffline();
