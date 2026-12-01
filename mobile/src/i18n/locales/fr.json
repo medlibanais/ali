@@ -363,6 +363,7 @@
     "couldNotUpdateThe": "Impossible de modifier le mot de passe.",
     "setANewPassword": "Choisis un nouveau mot de passe",
     "thisResetLinkIs": "Ce lien de réinitialisation est invalide ou a expiré.",
+    "checkingLink": "Vérification du lien…",
     "yourPasswordWasUpdated": "Ton mot de passe a été modifié. Connecte-toi avec le nouveau.",
     "chooseAStrongPassword": "Choisis un mot de passe solide que tu n'utilises nulle part ailleurs.",
     "newPassword": "Nouveau mot de passe",

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import AuthHeader from '../components/AuthHeader';
 import Button from '../components/Button';
@@ -11,94 +11,51 @@ import PasswordStrengthMeter from '../components/PasswordStrengthMeter';
 import Screen from '../components/Screen';
 import Txt from '../components/Txt';
 import { passwordRulesMet } from '../lib/password';
-import { supabase } from '../lib/supabase';
 import type { AuthStackParamList } from '../navigation/types';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { updatePassword } from '../store/slices/authSlice';
+import {
+  leavePasswordRecovery,
+  updatePassword,
+} from '../store/slices/authSlice';
 import { colors, spacing } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'ResetPassword'>;
 
-type LinkState = 'checking' | 'ready' | 'invalid';
 type DoneState = 'form' | 'done';
 
-function paramsFromUrl(url: string): URLSearchParams | null {
-  try {
-    const queryIndex = url.indexOf('?');
-    const hashIndex = url.indexOf('#');
-    const raw =
-      queryIndex >= 0
-        ? url.slice(queryIndex + 1)
-        : hashIndex >= 0
-          ? url.slice(hashIndex + 1)
-          : null;
-    return raw ? new URLSearchParams(raw) : null;
-  } catch {
-    return null;
-  }
-}
+/** How long the success message shows before going back to Login. */
+const DONE_PAUSE_MS = 2500;
 
-export function ResetPasswordScreen({ navigation, route }: Props) {
+// The link itself is read in RootNavigator (startPasswordRecovery), before
+// any screen draws, so the recovery session never lands the user on Login.
+export function ResetPasswordScreen({ navigation }: Props) {
   const { t } = useTranslation();
   useTheme();
   const dispatch = useAppDispatch();
   const { busy } = useAppSelector((state) => state.auth);
-  const [linkState, setLinkState] = useState<LinkState>('checking');
+  const recovery = useAppSelector((state) => state.auth.recovery);
+  // Opened without a reset link (recovery 'none'): nothing to reset.
+  const linkState = recovery === 'checking' ? 'checking' : recovery === 'ready' ? 'ready' : 'invalid';
   const [doneState, setDoneState] = useState<DoneState>('form');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
 
-  // Establish the recovery session from the deep link (?code=... PKCE or
-  // ?token_hash=...&type=recovery). On web the SDK may already have
-  // exchanged it via detectSessionInUrl.
+  const leave = (to: 'Login' | 'ForgotPassword') => {
+    if (recovery !== 'none') dispatch(leavePasswordRecovery());
+    navigation.navigate(to);
+  };
+
+  // Success: show the message, then end the recovery session and go to
+  // Login, where the user signs in with the new password.
   useEffect(() => {
-    let cancelled = false;
-
-    async function establish(url: string | null) {
-      const params = url ? paramsFromUrl(url) : null;
-      const code =
-        route.params?.code ?? params?.get('code') ?? undefined;
-      const tokenHash =
-        route.params?.token_hash ?? params?.get('token_hash') ?? undefined;
-
-      try {
-        if (code) {
-          const { error: exchangeError } =
-            await supabase.auth.exchangeCodeForSession(code);
-          if (exchangeError) throw exchangeError;
-          if (!cancelled) setLinkState('ready');
-          return;
-        }
-        if (tokenHash) {
-          const { error: otpError } = await supabase.auth.verifyOtp({
-            token_hash: tokenHash,
-            type: 'recovery',
-          });
-          if (otpError) throw otpError;
-          if (!cancelled) setLinkState('ready');
-          return;
-        }
-        // Web: session may already exist from detectSessionInUrl.
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (!cancelled) setLinkState(session ? 'ready' : 'invalid');
-      } catch {
-        if (!cancelled) setLinkState('invalid');
-      }
-    }
-
-    Linking.getInitialURL().then(establish);
-    const sub = Linking.addEventListener('url', ({ url }) => establish(url));
-    return () => {
-      cancelled = true;
-      sub.remove();
-    };
+    if (doneState !== 'done') return undefined;
+    const timer = setTimeout(() => leave('Login'), DONE_PAUSE_MS);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [doneState]);
 
   const submit = async () => {
     setError(null);
@@ -111,8 +68,6 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
     const result = await dispatch(updatePassword({ password }));
     if (updatePassword.fulfilled.match(result)) {
       setDoneState('done');
-      // End the recovery session so the app returns to the signed-out state.
-      await supabase.auth.signOut();
     } else {
       setError(result.payload ?? t('resetPassword.couldNotUpdateThe'));
     }
@@ -123,7 +78,9 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
       <AuthHeader
         title={t('resetPassword.setANewPassword')}
         subtitle={
-          linkState === 'invalid'
+          linkState === 'checking'
+            ? t('resetPassword.checkingLink')
+            : linkState === 'invalid'
             ? t('resetPassword.thisResetLinkIs')
             : doneState === 'done'
               ? t('resetPassword.yourPasswordWasUpdated')
@@ -181,20 +138,17 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
       {linkState === 'invalid' ? (
         <Button
           title={t('resetPassword.requestANewLink')}
-          onPress={() => navigation.navigate('ForgotPassword')}
+          onPress={() => leave('ForgotPassword')}
         />
       ) : null}
       {doneState === 'done' ? (
-        <Button
-          title={t('resetPassword.backToSignIn')}
-          onPress={() => navigation.navigate('Login')}
-        />
+        <Button title={t('resetPassword.backToSignIn')} onPress={() => leave('Login')} />
       ) : null}
-      {doneState === 'form' ? (
+      {doneState === 'form' && linkState !== 'invalid' ? (
         <Button
           title={t('resetPassword.backToSignIn')}
           variant="ghost"
-          onPress={() => navigation.navigate('Login')}
+          onPress={() => leave('Login')}
           style={styles.backButton}
         />
       ) : null}

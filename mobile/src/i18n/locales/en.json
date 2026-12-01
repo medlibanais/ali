@@ -358,6 +358,7 @@
     "couldNotUpdateThe": "Could not update the password.",
     "setANewPassword": "Set a new password",
     "thisResetLinkIs": "This reset link is invalid or has expired.",
+    "checkingLink": "Checking your reset link…",
     "yourPasswordWasUpdated": "Your password was updated. Sign in with the new one.",
     "chooseAStrongPassword": "Choose a strong password you do not use anywhere else.",
     "newPassword": "New password",

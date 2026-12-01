@@ -39,6 +39,9 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     storage: ExpoSecureStoreAdapter,
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: false,
+    // Web: the SDK reads the tokens on an email link (password reset,
+    // verification) from the address bar and fires PASSWORD_RECOVERY.
+    // Native has no address bar: RootNavigator reads the deep link instead.
+    detectSessionInUrl: Platform.OS === 'web',
   },
 });

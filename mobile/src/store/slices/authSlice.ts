@@ -8,6 +8,7 @@ import {
   rememberOnboardingCompleted,
   wasOnboardingCompleted,
 } from '../../lib/onboardingCache';
+import { parseAuthLink } from '../../lib/authLink';
 
 export type AuthStatus =
   | 'restoring'
@@ -17,6 +18,13 @@ export type AuthStatus =
   | 'profileUnavailable'
   | 'ready';
 
+/**
+ * Password reset link flow. Anything but 'none' shows the "set a new
+ * password" screen, whatever the sign-in status, so the recovery session the
+ * link creates never drops the user into the app (or back on Login).
+ */
+export type RecoveryState = 'none' | 'checking' | 'ready' | 'invalid';
+
 export interface AuthState {
   status: AuthStatus;
   userId: string | null;
@@ -25,6 +33,7 @@ export interface AuthState {
   error: string | null;
   /** Invite code carried from a deep link / register screen until redeemed. */
   pendingInviteCode: string | null;
+  recovery: RecoveryState;
 }
 
 const initialState: AuthState = {
@@ -34,6 +43,7 @@ const initialState: AuthState = {
   busy: false,
   error: null,
   pendingInviteCode: null,
+  recovery: 'none',
 };
 
 /**
@@ -155,6 +165,73 @@ export const updatePassword = createAsyncThunk<
   }
 });
 
+/**
+ * Turn the reset link into a recovery session. Handles every shape Supabase
+ * can send (see lib/authLink.ts). Resolves true when the user may now set a
+ * new password.
+ */
+export const startPasswordRecovery = createAsyncThunk<boolean, { url: string | null }>(
+  'auth/startPasswordRecovery',
+  async ({ url }) => {
+    const link = url ? parseAuthLink(url) : null;
+    if (Platform.OS === 'web') {
+      // detectSessionInUrl: getSession() waits until the SDK has read the
+      // link's tokens (#access_token or ?code) and fired PASSWORD_RECOVERY.
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      // Drop the tokens from the address bar (and browser history).
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '/reset-password');
+      }
+      return !link?.error && session !== null;
+    }
+    if (link?.error) return false;
+    try {
+      if (link?.code) {
+        const { error } = await supabase.auth.exchangeCodeForSession(link.code);
+        if (error) throw error;
+        return true;
+      }
+      if (link?.tokenHash) {
+        const { error } = await supabase.auth.verifyOtp({
+          token_hash: link.tokenHash,
+          type: 'recovery',
+        });
+        if (error) throw error;
+        return true;
+      }
+      if (link?.accessToken && link.refreshToken) {
+        const { error } = await supabase.auth.setSession({
+          access_token: link.accessToken,
+          refresh_token: link.refreshToken,
+        });
+        if (error) throw error;
+        return true;
+      }
+      // No token on the link: only fine if a recovery session already exists.
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      return session !== null;
+    } catch {
+      return false;
+    }
+  },
+);
+
+/** Reset done or abandoned: drop the recovery session on this device. */
+export const leavePasswordRecovery = createAsyncThunk<
+  boolean,
+  void,
+  { state: { auth: AuthState } }
+>('auth/leavePasswordRecovery', async (_, { getState }) => {
+  // A dead link created no session: leave whoever is signed in alone.
+  if (getState().auth.recovery !== 'ready') return false;
+  await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+  return true;
+});
+
 export const resendVerification = createAsyncThunk<
   void,
   { email: string },
@@ -205,6 +282,10 @@ const authSlice = createSlice({
     setPendingInviteCode(state, action: PayloadAction<string | null>) {
       state.pendingInviteCode = action.payload;
     },
+    /** Supabase fired PASSWORD_RECOVERY (link opened on this device). */
+    passwordRecoveryDetected(state) {
+      if (state.recovery !== 'checking') state.recovery = 'ready';
+    },
   },
   extraReducers: (builder) => {
     const applyAuth = (
@@ -230,6 +311,22 @@ const authSlice = createSlice({
     };
 
     builder
+      .addCase(startPasswordRecovery.pending, (state) => {
+        state.recovery = 'checking';
+      })
+      .addCase(startPasswordRecovery.fulfilled, (state, action) => {
+        state.recovery = action.payload ? 'ready' : 'invalid';
+      })
+      .addCase(startPasswordRecovery.rejected, (state) => {
+        state.recovery = 'invalid';
+      })
+      .addCase(leavePasswordRecovery.fulfilled, (state, action) => {
+        state.recovery = 'none';
+        if (!action.payload) return;
+        state.status = 'unauthenticated';
+        state.userId = null;
+        state.email = null;
+      })
       .addCase(restoreSession.fulfilled, applyAuth)
       .addCase(restoreSession.rejected, (state) => {
         state.status = 'unauthenticated';
@@ -278,6 +375,7 @@ export const {
   onboardingCompletedLocally,
   clearAuthError,
   setPendingInviteCode,
+  passwordRecoveryDetected,
 } = authSlice.actions;
 
 export default authSlice.reducer;
