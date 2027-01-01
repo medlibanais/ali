@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { borderWidth, colors, radius, spacing, themed } from '../theme/tokens';
+import { borderWidth, colors, layout, radius, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import Txt from './Txt';
 
@@ -61,7 +61,7 @@ const styles = themed(() =>
     },
     segment: {
       flex: 1,
-      minHeight: 40,
+      minHeight: layout.touch,
       borderRadius: radius.sm - 2,
       alignItems: 'center',
       justifyContent: 'center',

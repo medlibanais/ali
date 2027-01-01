@@ -53,7 +53,7 @@ import { useFriendsXpRealtime } from '../features/friends/useFriendsXpRealtime';
 import { useFriendshipRealtime } from '../features/friends/useFriendshipRealtime';
 import { bestStreakLabel } from '../lib/format';
 import { useAppSelector } from '../store/hooks';
-import { borderWidth, colors, radius, spacing, themed } from '../theme/tokens';
+import { layout, borderWidth, colors, radius, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import { showAlert } from '../lib/alert';
 
@@ -560,7 +560,7 @@ export function FriendsScreen({ route }: { route?: { params?: { code?: string } 
 const styles = themed(() =>
   StyleSheet.create({
     header: {
-      paddingHorizontal: 24,
+      paddingHorizontal: layout.screen,
       paddingTop: spacing.lg,
       paddingBottom: spacing.md,
     },
@@ -568,7 +568,7 @@ const styles = themed(() =>
       flexDirection: 'row',
       borderBottomWidth: borderWidth.hairline,
       borderBottomColor: colors.line,
-      paddingHorizontal: 24,
+      paddingHorizontal: layout.screen,
     },
     tab: {
       paddingVertical: spacing.md,

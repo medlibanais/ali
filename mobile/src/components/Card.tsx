@@ -1,8 +1,6 @@
 import React from 'react';
-import { StyleSheet, ViewStyle } from 'react-native';
-import { borderWidth, colors, isDarkPalette, radius, softShadow, spacing, themed } from '../theme/tokens';
-import { useTheme } from '../theme/useTheme';
-import Glass from './Glass';
+import type { ViewStyle } from 'react-native';
+import GlassCard from './GlassCard';
 
 export interface CardProps {
   children: React.ReactNode;
@@ -10,28 +8,13 @@ export interface CardProps {
   padded?: boolean;
 }
 
-/** Frosted panel: the screen's ambient glow seeps through the surface. */
+/** The app's standard panel. Same glass as the dashboard (see GlassCard). */
 export function Card({ children, style, padded = true }: CardProps) {
-  useTheme();
   return (
-    <Glass style={[styles.card, padded && styles.padded, style]} intensity={36} tint={0.6}>
+    <GlassCard style={style} padded={padded}>
       {children}
-    </Glass>
+    </GlassCard>
   );
 }
-
-const styles = themed(() =>
-  StyleSheet.create({
-    card: {
-      borderRadius: radius.lg,
-      borderWidth: isDarkPalette() ? borderWidth.hairline : 0,
-      borderColor: colors.outline ?? colors.line,
-      ...softShadow(1),
-    },
-    padded: {
-      padding: spacing.xl - 4,
-    },
-  }),
-);
 
 export default Card;

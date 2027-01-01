@@ -96,12 +96,15 @@ export interface PressableScaleProps extends Omit<PressableProps, 'style'> {
   style?: StyleProp<ViewStyle> | ((state: { pressed: boolean }) => StyleProp<ViewStyle>);
   /** Scale while pressed. */
   pressedScale?: number;
+  /** Layout of the touch area itself, e.g. to share a row. */
+  outerStyle?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
 }
 
 export function PressableScale({
   style,
   pressedScale = 0.97,
+  outerStyle,
   onPressIn,
   onPressOut,
   children,
@@ -124,6 +127,7 @@ export function PressableScale({
   return (
     <Pressable
       {...rest}
+      style={outerStyle}
       onPressIn={(e) => {
         if (!rest.disabled) to(pressedScale);
         onPressIn?.(e);

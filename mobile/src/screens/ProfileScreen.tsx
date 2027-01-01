@@ -62,6 +62,7 @@ import {
 } from '../store/slices/gamificationSlice';
 import { setTheme } from '../store/slices/themeSlice';
 import {
+  layout,
   colors,
   fonts,
   PILLARS,
@@ -700,6 +701,7 @@ const styles = themed(() =>
       flexDirection: 'row',
       alignItems: 'center',
       marginTop: spacing.xl,
+      marginBottom: layout.gap,
       // Above the cards below, so the avatar flying in from Today
       // (HeroTarget) passes over them. No background, so no shadow.
       zIndex: 2,

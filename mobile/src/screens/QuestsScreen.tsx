@@ -19,7 +19,7 @@ import type { Quest } from '../api/types';
 import type { AppStackParamList, MainTabParamList } from '../navigation/types';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { fetchDailyQuests } from '../store/slices/questsSlice';
-import {
+import { layout,
   colors,
   PILLAR_LABELS,
   PILLARS,
@@ -292,18 +292,18 @@ const styles = themed(() => StyleSheet.create({
   filterScroll: {
     flexGrow: 0,
     marginBottom: spacing.md,
-    marginHorizontal: -24,
+    marginHorizontal: -layout.screen,
   },
   padded: {
-    paddingHorizontal: 24,
+    paddingHorizontal: layout.screen,
   },
   // FlashList only takes padding here; the tab bar floats over the end.
   listContent: {
-    paddingHorizontal: 24,
+    paddingHorizontal: layout.screen,
     paddingBottom: spacing.lg,
   },
   filterContent: {
-    paddingHorizontal: 24,
+    paddingHorizontal: layout.screen,
     flexDirection: 'row',
     alignItems: 'center',
   },
