@@ -1,0 +1,198 @@
+// FloatingDock: the tab bar as a centered glass pill. Each tab is a round
+// 44 px icon button; the active one opens into a pill with its name, and the
+// highlight slides between tabs. Same routes and events as the standard tab
+// bar, so tab listeners (haptics, the avatar flight to Profile) keep working.
+
+import React, { useContext, useEffect, useState } from 'react';
+import { BottomTabBarHeightCallbackContext, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { CommonActions } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { DURATION, EASE_STANDARD } from '../lib/motion';
+import { borderWidth, colors, glassColors, layout, radius, spacing, themed, withAlpha } from '../theme/tokens';
+import { useTheme } from '../theme/useTheme';
+import Glass from './Glass';
+import Txt from './Txt';
+
+export type DockIcon = (props: { color: string; size: number }) => React.ReactElement;
+
+export interface FloatingDockProps extends BottomTabBarProps {
+  icons: Record<string, DockIcon>;
+}
+
+const ITEM = layout.touch;
+const GAP = spacing.xs;
+const PAD = (layout.dockHeight - ITEM) / 2;
+const EASE = Easing.bezier(...EASE_STANDARD);
+
+function useSlide(target: number): { value: number } {
+  const reduceMotion = useReducedMotion();
+  const value = useSharedValue(target);
+  useEffect(() => {
+    value.value = reduceMotion ? target : withTiming(target, { duration: DURATION.base, easing: EASE });
+  }, [target, reduceMotion, value]);
+  return value;
+}
+
+function DockItem({
+  label,
+  labelWidth,
+  Icon,
+  focused,
+  onPress,
+  onLongPress,
+}: {
+  label: string;
+  labelWidth: number;
+  Icon: DockIcon;
+  focused: boolean;
+  onPress: () => void;
+  onLongPress: () => void;
+}) {
+  const width = useSlide(focused ? ITEM + labelWidth : ITEM);
+  const shown = useSlide(focused ? 1 : 0);
+  const itemStyle = useAnimatedStyle(() => ({ width: width.value }));
+  const labelStyle = useAnimatedStyle(() => ({ opacity: shown.value }));
+  return (
+    <Animated.View style={[styles.item, itemStyle]}>
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: focused }}
+        aria-selected={focused}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        style={styles.press}
+      >
+        <View style={styles.icon}>
+          <Icon color={focused ? colors.onAccent : colors.inkSoft} size={22} />
+        </View>
+        <Animated.View style={[styles.shown, { width: labelWidth }, labelStyle]}>
+          <Txt variant="bodySemi" color={colors.onAccent} style={styles.label} numberOfLines={1}>
+            {label}
+          </Txt>
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+export function FloatingDock({ state, descriptors, navigation, insets, icons }: FloatingDockProps) {
+  useTheme();
+  const { i18n } = useTranslation();
+  const rtl = i18n.dir(i18n.language) === 'rtl';
+  const [widths, setWidths] = useState<Record<string, number>>({});
+
+  // Screens pad their content by this much (Screen adds the safe area).
+  const reportHeight = useContext(BottomTabBarHeightCallbackContext);
+  useEffect(() => {
+    reportHeight?.(layout.dockHeight + layout.dockBottom);
+  }, [reportHeight]);
+
+  const labelOf = (key: string, name: string) => descriptors[key].options.title ?? name;
+  const active = state.routes[state.index];
+  // On a narrow phone a long name is cut short instead of pushing the dock
+  // past the edges.
+  const { width: screenWidth } = useWindowDimensions();
+  const count = state.routes.length;
+  const room = screenWidth - 2 * spacing.sm - 2 * PAD - 2 - count * ITEM - (count - 1) * GAP;
+  const widthOf = (label: string) => Math.min(widths[label] ?? 0, Math.max(0, room));
+  const activeLabel = labelOf(active.key, active.name);
+  const offset = useSlide(PAD + state.index * (ITEM + GAP));
+  const pillWidth = useSlide(ITEM + widthOf(activeLabel));
+  const pillStyle = useAnimatedStyle(() =>
+    rtl ? { right: offset.value, width: pillWidth.value } : { left: offset.value, width: pillWidth.value },
+  );
+
+  return (
+    <View pointerEvents="box-none" style={[styles.wrap, { bottom: layout.dockBottom + insets.bottom }]}>
+      {/* Off-screen copies of the labels: their real width in this font and
+          language is what the active item opens to. */}
+      <View style={styles.clip} pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants">
+        <View style={styles.measure}>
+        {state.routes.map((route) => {
+          const label = labelOf(route.key, route.name);
+          return (
+            <View
+              key={route.key}
+              style={styles.measured}
+              onLayout={(e) => {
+                const w = Math.ceil(e.nativeEvent.layout.width);
+                setWidths((cur) => (cur[label] === w ? cur : { ...cur, [label]: w }));
+              }}
+            >
+              <Txt variant="bodySemi" style={styles.label}>
+                {label}
+              </Txt>
+            </View>
+          );
+        })}
+        </View>
+      </View>
+      <View style={styles.dock} accessibilityRole="tablist">
+        <Glass style={styles.glass} intensity={60} tint={0.5} />
+        <Animated.View pointerEvents="none" style={[styles.pill, pillStyle]} />
+        {state.routes.map((route, index) => {
+          const focused = index === state.index;
+          const label = labelOf(route.key, route.name);
+          return (
+            <DockItem
+              key={route.key}
+              label={label}
+              labelWidth={widthOf(label)}
+              Icon={icons[route.name]}
+              focused={focused}
+              onPress={() => {
+                const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                if (!focused && !event.defaultPrevented) {
+                  navigation.dispatch({ ...CommonActions.navigate({ name: route.name, merge: true }), target: state.key });
+                }
+              }}
+              onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
+            />
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const styles = themed(() =>
+  StyleSheet.create({
+    wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+    dock: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      height: layout.dockHeight,
+      paddingHorizontal: PAD,
+      gap: GAP,
+      borderRadius: radius.pill,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.glass ? glassColors().border : colors.outline ?? colors.line,
+    },
+    glass: { ...StyleSheet.absoluteFillObject, borderRadius: radius.pill },
+    pill: {
+      position: 'absolute',
+      top: PAD - borderWidth.hairline,
+      height: ITEM,
+      borderRadius: radius.pill,
+      backgroundColor: colors.accent,
+      shadowColor: colors.accent,
+      shadowOpacity: 0.4,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 2 },
+    },
+    item: { height: ITEM, borderRadius: radius.pill, overflow: 'hidden', backgroundColor: withAlpha(colors.ink, 0) },
+    press: { flexDirection: 'row', alignItems: 'center', height: ITEM },
+    icon: { width: ITEM, height: ITEM, alignItems: 'center', justifyContent: 'center' },
+    label: { fontSize: 14, lineHeight: 20 },
+    shown: { paddingEnd: spacing.md },
+    // Clipped to nothing, so the long row never widens the page on web.
+    clip: { position: 'absolute', width: 0, height: 0, overflow: 'hidden' },
+    measure: { position: 'absolute', flexDirection: 'row', width: 1200, left: 0, top: 0 },
+    measured: { paddingEnd: spacing.lg },
+  }),
+);
+
+export default FloatingDock;
