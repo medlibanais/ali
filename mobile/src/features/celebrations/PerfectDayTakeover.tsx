@@ -16,10 +16,12 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { G, Line, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, Path, RadialGradient, Stop } from 'react-native-svg';
 import Button from '../../components/Button';
 import Txt from '../../components/Txt';
-import { colors, getColors, PILLARS, spacing, themed, withAlpha } from '../../theme/tokens';
+import { playHaptic } from '../../lib/haptics';
+import { easeStandard, PEAK_MAX } from '../../lib/motionRecipes';
+import { accentInk, colors, getColors, PILLARS, spacing, themed, withAlpha } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -33,8 +35,9 @@ const ARC_LEN = (Math.PI * R * ARC_DEG) / 180;
 const CHECK = 'M92 122 L113 143 L152 101';
 const CHECK_LEN = Math.hypot(21, 21) + Math.hypot(39, 42) + 2;
 const RAYS = 16;
-const RING_MS = 1400;
-const CHECK_MS = 420;
+const RING_MS = 900;
+const CHECK_MS = 320;
+const LIGHT = 380;
 
 function polar(deg: number, r: number): { x: number; y: number } {
   const rad = (deg * Math.PI) / 180;
@@ -65,7 +68,7 @@ const PillarArc = memo(function PillarArc({
     <AnimatedPath
       d={d}
       stroke={color}
-      strokeWidth={12}
+      strokeWidth={9}
       strokeLinecap="round"
       fill="none"
       strokeDasharray={`${ARC_LEN} ${ARC_LEN}`}
@@ -93,17 +96,23 @@ export const PerfectDayTakeover = memo(function PerfectDayTakeover({
     AccessibilityInfo.announceForAccessibility(
       t('celebrations.perfectDayAllQuests', { questCount }),
     );
-    if (reduceMotion) return;
+    if (reduceMotion) {
+      playHaptic('perfectDay');
+      return undefined;
+    }
     fade.value = withTiming(1, { duration: 280 });
-    ring.value = withDelay(250, withTiming(1, { duration: RING_MS, easing: Easing.inOut(Easing.quad) }));
+    ring.value = withDelay(150, withTiming(1, { duration: RING_MS, easing: Easing.inOut(Easing.quad) }));
     check.value = withDelay(
-      250 + RING_MS,
+      150 + RING_MS,
       withTiming(1, { duration: CHECK_MS, easing: Easing.out(Easing.cubic) }),
     );
+    // One quiet tap, on the frame the ring closes.
+    const tap = setTimeout(() => playHaptic('perfectDay'), 150 + RING_MS);
     halo.value = withDelay(
-      250 + RING_MS + 150,
-      withTiming(1, { duration: 900, easing: Easing.out(Easing.back(1.4)) }),
+      150 + RING_MS + 80,
+      withTiming(1, { duration: PEAK_MAX, easing: easeStandard }),
     );
+    return () => clearTimeout(tap);
   }, [fade, ring, check, halo, questCount, reduceMotion]);
 
   const colorsNow = getColors();
@@ -111,6 +120,9 @@ export const PerfectDayTakeover = memo(function PerfectDayTakeover({
     strokeDashoffset: CHECK_LEN * (1 - check.value),
   }));
   const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
+  const lightStyle = useAnimatedStyle(() => ({
+    opacity: 0.5 * halo.value + 0.5 * Math.sin(Math.PI * halo.value),
+  }));
   const haloStyle = useAnimatedStyle(() => ({
     opacity: interpolate(halo.value, [0, 0.3, 1], [0, 1, 0.75]),
     transform: [
@@ -138,6 +150,17 @@ export const PerfectDayTakeover = memo(function PerfectDayTakeover({
     <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={onDismiss}>
       <Animated.View style={[styles.backdrop, backdropStyle]} accessibilityViewIsModal>
         <View style={styles.art}>
+          <Animated.View pointerEvents="none" style={[styles.light, lightStyle]}>
+            <Svg width={LIGHT} height={LIGHT}>
+              <Defs>
+                <RadialGradient id="perfect-light" cx="50%" cy="50%" r="50%">
+                  <Stop offset="0.2" stopColor={colorsNow.gold} stopOpacity={0.45} />
+                  <Stop offset="1" stopColor={colorsNow.gold} stopOpacity={0} />
+                </RadialGradient>
+              </Defs>
+              <Circle cx={LIGHT / 2} cy={LIGHT / 2} r={LIGHT / 2} fill="url(#perfect-light)" />
+            </Svg>
+          </Animated.View>
           <Animated.View style={[StyleSheet.absoluteFill, haloStyle]}>
             <Svg width={BOX} height={BOX} viewBox={`0 0 ${BOX} ${BOX}`}>
               <G>
@@ -163,7 +186,7 @@ export const PerfectDayTakeover = memo(function PerfectDayTakeover({
             <AnimatedPath
               d={CHECK}
               stroke={colorsNow.ink}
-              strokeWidth={12}
+              strokeWidth={9}
               strokeLinecap="round"
               strokeLinejoin="round"
               fill="none"
@@ -173,7 +196,7 @@ export const PerfectDayTakeover = memo(function PerfectDayTakeover({
           </Svg>
         </View>
         <Animated.View style={textStyle}>
-          <Txt variant="label" color={colors.accent} align="center">
+          <Txt variant="label" color={accentInk()} align="center">
             {t('celebrations.perfectDay')}
           </Txt>
           <Txt variant="title" align="center" style={styles.title}>
@@ -204,6 +227,7 @@ const styles = themed(() =>
       width: BOX,
       height: BOX,
     },
+    light: { position: 'absolute', left: (BOX - LIGHT) / 2, top: (BOX - LIGHT) / 2 },
     title: {
       marginTop: spacing.xs,
     },

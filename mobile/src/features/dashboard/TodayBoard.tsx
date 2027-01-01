@@ -8,6 +8,7 @@ import { StyleSheet, View } from 'react-native';
 import { ChartSkeleton } from '../../components/CardStates';
 import BarChartSvg from '../../components/charts/BarChartSvg';
 import { pastAverage } from '../../components/charts/barScale';
+import GlowBurst from '../../components/GlowBurst';
 import ScoreRing from '../../components/charts/ScoreRing';
 import { BentoRow } from '../../components/GlassCard';
 import InsightHeadline from '../../components/InsightHeadline';
@@ -23,6 +24,8 @@ import { selectActiveCount, selectDoneCount, selectPillarProgress } from '../../
 import { colors, layout, PILLARS, spacing, withAlpha } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
 import { hourInTimezone, todayInTimezone } from '../analytics/yearHeatmap';
+import { useStreakPrediction } from '../analytics/streakPrediction';
+import { streakWord } from './streak';
 import ChartCard, { dayTitle, weekdayShort } from './ChartCard';
 import { factTexts, todayFacts, todayHeadline } from './headline';
 import { lastDays, type DayPoint } from './series';
@@ -146,10 +149,34 @@ const StreakTile = memo(function StreakTile({ onFreeze }: { onFreeze: () => void
   const active = points.filter((p) => (p.day?.completed ?? 0) > 0).length;
   const progress = useProgressStatus();
   const known = progress === 'ready';
+  const timezone = useAppSelector((state) => state.user.profile?.timezone);
+  const userId = useAppSelector((state) => state.auth?.userId ?? null);
+  const listReady = useQuestsStatus() === 'ready';
+  const doneNow = useAppSelector(selectDoneCount);
+  const { data: prediction } = useStreakPrediction(known && streak > 0 ? userId : null);
+  const word = streakWord({
+    streak: known ? streak : 0,
+    doneToday: listReady ? doneNow > 0 : null,
+    hour: hourInTimezone(timezone),
+    today: todayInTimezone(timezone),
+    prediction,
+  });
+  const say = {
+    milestone: () => t('dashboard.streakMilestone', { n: streak }),
+    today: () => t('dashboard.streakToday'),
+    tomorrow: () => t('dashboard.streakTomorrow'),
+  };
+  const caption = !known
+    ? undefined
+    : word
+      ? say[word]()
+      : streak > 0
+        ? t('dashboard.freezeHint')
+        : bestStreakLabel(best);
   const spoken = !known
     ? `${t('today.streak')}: ${progress === 'loading' ? t('common.loading') : t('dashboard.noData')}`
     : streak > 0
-      ? t('today.tapToUseA', { streak: streakLabel(streak) })
+      ? `${t('today.tapToUseA', { streak: streakLabel(streak) })}. ${bestStreakLabel(best)}${word ? `. ${say[word]()}` : ''}`
       : `${t('today.streak')}: ${streakLabel(streak)}. ${bestStreakLabel(best)}`;
   return (
     <StatTile
@@ -158,7 +185,9 @@ const StreakTile = memo(function StreakTile({ onFreeze }: { onFreeze: () => void
       value={known ? streak : progress === 'error' ? null : undefined}
       revealKey="today.streak"
       unit={t('dashboard.dayUnit', { count: streak })}
-      caption={!known ? undefined : streak > 0 ? t('dashboard.freezeHint') : bestStreakLabel(best)}
+      caption={caption}
+      chip={known && streak > 0 && best > 0 ? t('dashboard.streakBest', { n: best }) : undefined}
+      behind={word === 'milestone' ? <GlowBurst name={`streak.${streak}`} /> : undefined}
       accessibilityLabel={status === 'ready' ? `${spoken}. ${t('dashboard.weekDots', { active })}` : spoken}
       onPress={known && streak > 0 ? onFreeze : undefined}
     >

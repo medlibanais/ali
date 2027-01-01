@@ -595,7 +595,8 @@
     "backOnlineSyncedOffline_few": "عدت متصلًا، تمت مزامنة {{count}} مهام منجزة دون اتصال.",
     "backOnlineSyncedOffline_many": "عدت متصلًا، تمت مزامنة {{count}} مهام منجزة دون اتصال.",
     "openYourProfile": "افتح ملفك الشخصي",
-    "savedOffline": "أُنجزت {{title}}. حُفظت دون اتصال: حوالي +{{xp}} نقطة خبرة عند المزامنة."
+    "savedOffline": "أُنجزت {{title}}. حُفظت دون اتصال: حوالي +{{xp}} نقطة خبرة عند المزامنة.",
+    "countChip": "{{done}} من {{total}}"
   },
   "quests": {
     "all": "الكل",
@@ -2078,7 +2079,11 @@
     "unitQuests_two": "مهام منجزة",
     "unitQuests_few": "مهام منجزة",
     "unitQuests_many": "مهمة منجزة",
-    "unitQuests_other": "مهمة منجزة"
+    "unitQuests_other": "مهمة منجزة",
+    "streakBest": "الأفضل {{n}}",
+    "streakToday": "مهمة واحدة تكفي للاستمرار.",
+    "streakTomorrow": "اترك مهمة سهلة للغد.",
+    "streakMilestone": "اليوم {{n}}. إنجاز مستحق."
   },
   "interview": {
     "hello": "مرحبًا. أبني أيامك حول الشخص الذي تريد أن تصبحه. بضعة أسئلة، نحو دقيقتين.",

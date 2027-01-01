@@ -20,14 +20,15 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import Txt from './Txt';
 import { PillarGlyph } from './icons';
 import { playHaptic } from '../lib/haptics';
-import { EASE_STANDARD, SPRING } from '../lib/motion';
+import { DURATION, EASE_STANDARD } from '../lib/motion';
+import { tooltipSpring } from '../lib/motionRecipes';
+import { playTo } from '../lib/useReveal';
 import { PressableScale } from './Motion';
 import { borderWidth, colors, PILLAR_LABELS, pillarPastels, softShadow, themed, withAlpha } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
@@ -73,7 +74,7 @@ export function PillarBubble({
   const track = glass ? withAlpha(ink, 0.18) : tint;
   const coreFill = glass ? withAlpha(ink, expanded ? 1 : 0.14) : expanded ? base : tint;
 
-  const strokeWidth = Math.max(5, Math.round(size * 0.08));
+  const strokeWidth = glass ? Math.max(3, Math.round(size * 0.05)) : Math.max(5, Math.round(size * 0.08));
   const ringRadius = (size - strokeWidth) / 2 - 1;
   const circumference = 2 * Math.PI * ringRadius;
   const core = size - strokeWidth * 2 - 10;
@@ -86,10 +87,10 @@ export function PillarBubble({
   useEffect(() => {
     fill.value = reduceMotion
       ? clamped / 100
-      : withTiming(clamped / 100, { duration: 600, easing: RING_EASE });
+      : withTiming(clamped / 100, { duration: DURATION.max, easing: RING_EASE });
   }, [clamped, fill, reduceMotion]);
   useEffect(() => {
-    lift.value = reduceMotion ? (expanded ? 1 : 0) : withSpring(expanded ? 1 : 0, SPRING.settle);
+    lift.value = playTo(expanded ? 1 : 0, tooltipSpring, reduceMotion ? 'reduced' : 'first');
   }, [expanded, lift, reduceMotion]);
   useEffect(() => {
     dim.value = reduceMotion ? (muted ? 1 : 0) : withTiming(muted ? 1 : 0, { duration: 200 });

@@ -564,7 +564,8 @@
     "seeMoreQuests_many": "Voir {{count}} quêtes de plus",
     "backOnlineSyncedOffline_many": "De retour en ligne : {{count}} quêtes hors ligne synchronisées.",
     "openYourProfile": "Ouvrir ton profil",
-    "savedOffline": "{{title}} est faite. Enregistrée hors ligne : environ +{{xp}} XP une fois synchronisée."
+    "savedOffline": "{{title}} est faite. Enregistrée hors ligne : environ +{{xp}} XP une fois synchronisée.",
+    "countChip": "{{done}} sur {{total}}"
   },
   "quests": {
     "all": "Toutes",
@@ -1942,7 +1943,11 @@
     "chipWeeks_other": "{{count}} sem.",
     "unitQuests_one": "quête terminée",
     "unitQuests_many": "quêtes terminées",
-    "unitQuests_other": "quêtes terminées"
+    "unitQuests_other": "quêtes terminées",
+    "streakBest": "Record {{n}}",
+    "streakToday": "Une quête suffit pour continuer.",
+    "streakTomorrow": "Garde une quête facile pour demain.",
+    "streakMilestone": "Jour {{n}}. Bien mérité."
   },
   "interview": {
     "hello": "Salut. Je construis tes journées autour de la personne que tu veux devenir. Quelques questions, environ deux minutes.",

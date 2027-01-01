@@ -15,7 +15,7 @@
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Animated, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Svg, { Ellipse } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, LinearGradient, RadialGradient, Stop } from 'react-native-svg';
 import AvatarView from '../avatar/AvatarView';
 import { useAvatarPortrait } from '../avatar/Avatar3D';
 import Avatar from './Avatar';
@@ -32,7 +32,7 @@ import { useFloat } from './Motion';
 import PillarBubble, { type PillarId } from './PillarBubble';
 import Txt from './Txt';
 import { StarGlyph } from './icons';
-import { colors, radius, softShadow, themed, withAlpha } from '../theme/tokens';
+import { colors, glassColors, radius, softShadow, themed, withAlpha } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 export const ORBIT_ANGLES: Readonly<Record<PillarId, number>> = {
@@ -49,10 +49,12 @@ const ORBIT_ORDER: PillarId[] = ['spirituality', 'health', 'family', 'work', 'fu
 const DESIGN_WIDTH = 390;
 const MAX_WIDTH = 460;
 const RX = 148;
-const RY = 165;
-const ORB = 84;
+const RY = 150;
+const ORB = 72;
 const AVATAR = 172;
-const RIM = 6;
+const RIM = 5;
+/** The light behind the avatar reaches this far past it. */
+const HALO = 46;
 // Room under the lowest orbs for their labels.
 const LABEL_ROOM = 26;
 
@@ -103,13 +105,12 @@ const LivePillarBubble = memo(function LivePillarBubble({
   );
 });
 
-/** The avatar (or photo) and level badge inside the floating rim. */
+/** The avatar (or photo) inside the floating rim. */
 const OrbitAvatar = memo(function OrbitAvatar({
   avatarConfig,
   photoUrl,
   portraitOnly,
   name,
-  level,
   mood,
   size,
 }: {
@@ -117,7 +118,6 @@ const OrbitAvatar = memo(function OrbitAvatar({
   photoUrl?: string | null;
   portraitOnly?: boolean;
   name?: string | null;
-  level?: number;
   mood: Mood;
   size: number;
 }) {
@@ -144,14 +144,6 @@ const OrbitAvatar = memo(function OrbitAvatar({
           <AvatarView config={avatarConfig} size={size} mood={mood} score={lifeScore} portrait={userId ? `${userId}:today` : undefined} />
         )}
       </View>
-      {level !== undefined ? (
-        <View style={styles.levelBadge}>
-          <StarGlyph size={13} />
-          <Txt variant="label" color={colors.onAccent} style={styles.levelText}>
-            {t('common.levelShort', { level })}
-          </Txt>
-        </View>
-      ) : null}
     </>
   );
 });
@@ -204,6 +196,20 @@ function PillarOrbitBase({
   const cx = boxW / 2;
   const cy = boxH / 2;
   const avatarLift = useFloat(3, 3600);
+  // The shadow stays on the floor and narrows as the avatar rises.
+  const shadowScale = avatarLift.interpolate({ inputRange: [-3, 0], outputRange: [0.9, 1], extrapolate: 'clamp' });
+  const halo = avatar + 2 * HALO;
+
+  // Above the rim light, so the ring never crosses it.
+  const badge =
+    level !== undefined ? (
+      <View style={styles.levelBadge}>
+        <StarGlyph size={13} />
+        <Txt variant="label" color={colors.onAccent} style={styles.levelText}>
+          {t('common.levelShort', { level })}
+        </Txt>
+      </View>
+    ) : null;
 
   return (
     <View style={styles.outer}>
@@ -224,6 +230,36 @@ function PillarOrbitBase({
             fill="none"
           />
         </Svg>
+
+        {/* The glow of the sky behind the avatar. */}
+        <View pointerEvents="none" style={[styles.orb, { left: cx - halo / 2, top: cy - halo / 2 }]}>
+          <Svg width={halo} height={halo}>
+            <Defs>
+              <RadialGradient id="orbit-halo" cx="50%" cy="50%" r="50%">
+                <Stop offset="0.6" stopColor={colors.accent} stopOpacity={0.34} />
+                <Stop offset="1" stopColor={colors.accent} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Circle cx={halo / 2} cy={halo / 2} r={halo / 2} fill="url(#orbit-halo)" />
+          </Svg>
+        </View>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.orb,
+            { left: cx - avatar * 0.4, top: cy + avatar / 2 - 2, transform: [{ scaleX: shadowScale }] },
+          ]}
+        >
+          <Svg width={avatar * 0.8} height={22}>
+            <Defs>
+              <RadialGradient id="orbit-floor" cx="50%" cy="50%" rx="50%" ry="50%">
+                <Stop offset="0" stopColor={glassColors().tooltip} stopOpacity={0.5} />
+                <Stop offset="1" stopColor={glassColors().tooltip} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Ellipse cx={avatar * 0.4} cy={11} rx={avatar * 0.4} ry={11} fill="url(#orbit-floor)" />
+          </Svg>
+        </Animated.View>
 
         <Animated.View
           pointerEvents="none"
@@ -247,10 +283,21 @@ function PillarOrbitBase({
             photoUrl={photoUrl}
             portraitOnly={portraitOnly}
             name={name}
-            level={level}
             mood={mood}
             size={avatar - RIM * 2}
           />
+          {/* Rim light: cool from the sky above, warm from the horizon. */}
+          <Svg width={avatar} height={avatar} style={StyleSheet.absoluteFill}>
+            <Defs>
+              <LinearGradient id="orbit-rim" x1="0.15" y1="0" x2="0.85" y2="1">
+                <Stop offset="0" stopColor={colors.accent} stopOpacity={0.95} />
+                <Stop offset="0.5" stopColor={colors.ink} stopOpacity={0.14} />
+                <Stop offset="1" stopColor={colors.gold} stopOpacity={0.9} />
+              </LinearGradient>
+            </Defs>
+            <Circle cx={avatar / 2} cy={avatar / 2} r={avatar / 2 - 1} stroke="url(#orbit-rim)" strokeWidth={2} fill="none" />
+          </Svg>
+          {badge}
         </Animated.View>
 
         {onAvatarPress ? (
@@ -303,8 +350,8 @@ const styles = themed(() =>
     },
     avatarRing: {
       position: 'absolute',
-      backgroundColor: colors.card,
-      ...softShadow(3),
+      backgroundColor: colors.glass ? withAlpha(colors.card, 0.5) : colors.card,
+      ...(colors.glass ? null : softShadow(3)),
     },
     avatarClip: {
       flex: 1,

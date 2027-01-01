@@ -516,7 +516,7 @@
     "goodEvening": "Good evening",
     "notificationsUnread": "Notifications, {{unread}} unread",
     "notifications": "Notifications",
-    "upNext": "Up next",
+    "upNext": "Next up",
     "today": "{{pillar}} today",
     "showAllPillars": "Show all pillars",
     "seeAllQuests": "See all quests",
@@ -555,7 +555,8 @@
     "backOnlineSyncedOffline_one": "Back online — synced {{count}} offline completion.",
     "backOnlineSyncedOffline_other": "Back online — synced {{count}} offline completions.",
     "openYourProfile": "Open your profile",
-    "savedOffline": "{{title}} is done. Saved offline: about +{{xp}} XP once it syncs."
+    "savedOffline": "{{title}} is done. Saved offline: about +{{xp}} XP once it syncs.",
+    "countChip": "{{done}} of {{total}}"
   },
   "quests": {
     "all": "All",
@@ -1914,7 +1915,11 @@
     "unitQuests_one": "quest done",
     "unitQuests_other": "quests done",
     "unitXp": "XP",
-    "unitXpWeek": "XP in 7 days"
+    "unitXpWeek": "XP in 7 days",
+    "streakBest": "Best {{n}}",
+    "streakToday": "One quest keeps it going.",
+    "streakTomorrow": "Save an easy quest for tomorrow.",
+    "streakMilestone": "Day {{n}}. Well earned."
   },
   "interview": {
     "hello": "Hi. I build your days around who you want to become. A few questions, about two minutes.",

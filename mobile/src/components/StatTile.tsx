@@ -25,6 +25,8 @@ export interface StatTileProps {
   /** What a screen reader says for the whole tile. */
   accessibilityLabel: string;
   onPress?: () => void;
+  /** Drawn behind everything in the card, e.g. a GlowBurst. */
+  behind?: React.ReactNode;
   children?: React.ReactNode;
   testID?: string;
 }
@@ -38,6 +40,7 @@ export const StatTile = memo(function StatTile({
   caption,
   accessibilityLabel,
   onPress,
+  behind,
   children,
   testID,
 }: StatTileProps) {
@@ -47,6 +50,7 @@ export const StatTile = memo(function StatTile({
   const ownKey = useId();
   const body = (
     <GlassCard style={styles.fill}>
+      {behind}
       <CardHeader
         title={label}
         chip={chip}
