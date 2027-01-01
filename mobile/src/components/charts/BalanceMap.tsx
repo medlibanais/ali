@@ -107,14 +107,16 @@ export const BalanceMap = memo(function BalanceMap({ balance }: BalanceMapProps)
             <G>{half}</G>
             <G transform={`translate(${W}, 0) scale(-1, 1)`}>{half}</G>
           </Svg>
+          {/* For touch and mouse only: the rows are the accessible controls. */}
           {ZONES.map((z) =>
             z.rects.map((r, i) => (
               <Pressable
                 key={`${z.pillar}${i}`}
                 testID={i === 0 ? `balance-map-${z.pillar}` : undefined}
-                accessibilityRole="button"
-                accessibilityLabel={say(z.pillar)}
-                accessibilityState={{ selected: selected === z.pillar }}
+                aria-hidden
+                importantForAccessibility="no-hide-descendants"
+                // react-native-web's Pressable ignores `focusable`.
+                tabIndex={-1}
                 onPress={() => toggle(z.pillar)}
                 style={{ position: 'absolute', left: r.x, top: r.y, width: r.w, height: r.h }}
               />
@@ -141,6 +143,7 @@ export const BalanceMap = memo(function BalanceMap({ balance }: BalanceMapProps)
                 accessibilityRole="button"
                 accessibilityLabel={say(pillar)}
                 accessibilityState={{ selected: selected === pillar }}
+                aria-pressed={selected === pillar}
                 onPress={() => toggle(pillar)}
                 style={[styles.item, compact && !stacked && styles.itemCompact, selected === pillar && styles.itemOn]}
               >
@@ -157,7 +160,7 @@ export const BalanceMap = memo(function BalanceMap({ balance }: BalanceMapProps)
           })}
         </View>
       </View>
-      <View style={styles.legend} accessible={false}>
+      <View style={styles.legend} aria-hidden importantForAccessibility="no-hide-descendants">
         <Txt variant="caption" color={colors.inkFaint}>
           {t('dashboard.low')}
         </Txt>

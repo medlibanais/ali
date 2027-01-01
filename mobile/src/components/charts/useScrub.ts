@@ -20,15 +20,18 @@ export function useScrub(
 ): { selected: number | null; surface: ViewProps } {
   const [selected, setSelected] = useState<number | null>(null);
   const before = useRef<number | null>(null);
+  // The touch began on the open point and has not left it.
+  const stayed = useRef(false);
   const safe = selected !== null && selected < xs.length ? selected : null;
 
   const step = useCallback(
     (by: number) =>
       setSelected((cur) => {
         if (xs.length === 0) return null;
-        // First step lands on the newest point, then walks from there.
-        if (cur === null) return xs.length - 1;
-        return Math.max(0, Math.min(xs.length - 1, cur + by));
+        // With nothing open the newest point is already announced: walk from it.
+        const last = xs.length - 1;
+        const from = cur === null || cur > last ? last : cur;
+        return Math.max(0, Math.min(last, from + by));
       }),
     [xs.length],
   );
@@ -37,6 +40,9 @@ export function useScrub(
     const i = nearestIndex(xs, e.nativeEvent.locationX);
     if (i >= 0) setSelected(i);
   };
+  /** Is the finger on the point that was open when the touch began? */
+  const isOpenPoint = (e: GestureResponderEvent) =>
+    before.current !== null && before.current === nearestIndex(xs, e.nativeEvent.locationX);
 
   const web = Platform.OS === 'web'
     ? ({
@@ -68,16 +74,18 @@ export function useScrub(
       onResponderTerminationRequest: () => true,
       onResponderGrant: (e: GestureResponderEvent) => {
         before.current = safe;
+        stayed.current = isOpenPoint(e);
         pick(e);
       },
-      onResponderMove: pick,
+      onResponderMove: (e: GestureResponderEvent) => {
+        if (!isOpenPoint(e)) stayed.current = false;
+        pick(e);
+      },
       // It was a scroll, not a pick: put back what was open before.
       onResponderTerminate: () => setSelected(before.current),
       onResponderRelease: (e: GestureResponderEvent) => {
         // Tapping the open point again closes its tooltip.
-        if (before.current !== null && before.current === nearestIndex(xs, e.nativeEvent.locationX)) {
-          setSelected(null);
-        }
+        if (stayed.current && isOpenPoint(e)) setSelected(null);
       },
       ...web,
     },

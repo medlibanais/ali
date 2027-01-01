@@ -7,7 +7,7 @@ import React, { useContext, useEffect, useState } from 'react';
 import { BottomTabBarHeightCallbackContext, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { CommonActions } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { DURATION, EASE_STANDARD } from '../lib/motion';
 import { borderWidth, colors, glassColors, layout, radius, spacing, themed, withAlpha } from '../theme/tokens';
@@ -184,7 +184,16 @@ const styles = themed(() =>
       shadowOffset: { width: 0, height: 2 },
     },
     item: { height: ITEM, borderRadius: radius.pill, overflow: 'hidden', backgroundColor: withAlpha(colors.ink, 0) },
-    press: { flexDirection: 'row', alignItems: 'center', height: ITEM },
+    press: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      height: ITEM,
+      // `item` clips the browser's focus ring, so draw it inside the button.
+      // Without its own clip, the ring would stretch around the hidden label.
+      ...(Platform.OS === 'web'
+        ? ({ borderRadius: radius.pill, overflow: 'hidden', outlineOffset: -3 } as ViewStyle)
+        : null),
+    },
     icon: { width: ITEM, height: ITEM, alignItems: 'center', justifyContent: 'center' },
     label: { fontSize: 14, lineHeight: 20 },
     // The icon has air around it, so the name can start a little earlier.

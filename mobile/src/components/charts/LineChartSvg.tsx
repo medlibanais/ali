@@ -114,7 +114,12 @@ export const LineChartSvg = memo(function LineChartSvg({
     <View testID={testID} style={[styles.chart, { height }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {ready ? (
         <>
-          <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <View
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+            aria-hidden
+            importantForAccessibility="no-hide-descendants"
+          >
             <Svg width={width} height={height}>
               <Defs>
                 <LinearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">

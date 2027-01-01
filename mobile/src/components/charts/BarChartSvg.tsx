@@ -1,5 +1,6 @@
 // BarChartSvg: XP per day or per week as rounded bars. The newest bar is
-// bright, the others step back. Same touch surface as the line chart.
+// bright, the others step back. Zero is a flat stub, a missing value is
+// nothing at all. Same touch surface as the line chart.
 
 import React, { memo, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -81,13 +82,19 @@ export const BarChartSvg = memo(function BarChartSvg({
     <View testID={testID} style={[styles.chart, { height }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {ready ? (
         <>
-          <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <View
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+            aria-hidden
+            importantForAccessibility="no-hide-descendants"
+          >
             <Svg width={width} height={height}>
               {[0, 0.5, 1].map((f) => {
                 const y = baseline - (baseline - PAD_TOP) * f;
                 return <Line key={f} x1={0} x2={width} y1={y} y2={y} stroke={withAlpha(colors.ink, 0.09)} strokeWidth={1} />;
               })}
               {bars.map((bar, i) => {
+                if (data[i].value === null) return null;
                 const bright = selected === null ? i === bars.length - 1 : i === selected;
                 return bar.height > 0 ? (
                   <GrowingBar key={i} bar={bar} baseline={baseline} grown={grown} color={bright ? fill : withAlpha(fill, 0.6)} />

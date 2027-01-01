@@ -1,7 +1,7 @@
 import type { Quest } from '../../../api/types';
 import type { RootState } from '../../../store';
 import { buildTodayList } from '../../../store/selectors/today';
-import { buildTimeProposal, minutesFromCoachMessage, planMinutesForDay, strongestTime, weekStart, type DayFocus } from '../logic';
+import { buildTimeProposal, minutesFromCoachMessage, planMinutesForDay, strongestTime, weekStart, type DayFocus, type WeeklyPlan } from '../logic';
 import { selectDailyPlan } from '../selectors';
 
 const DATE = '2026-01-04';
@@ -83,5 +83,17 @@ describe('guided planning', () => {
     }) as unknown as RootState;
     expect(selectDailyPlan(state('fun')).ordered[0].quest_id).toBe('b');
     expect(selectDailyPlan(state('work')).ordered[0].quest_id).toBe('a');
+  });
+
+  it('lets the weekly plan beat the focus pillar', () => {
+    const quests = [quest('a', 5, { pillar: 'fun' }), quest('b', 5, { pillar: 'work' })];
+    const state = (weeks: Record<string, WeeklyPlan>) => ({
+      user: { goals: { focus_pillar: 'fun' } },
+      quests: { date: DATE, quests },
+      planning: { data: { weeks, focus: null, suggestion: null } },
+    }) as unknown as RootState;
+    const planned = { [weekStart(DATE)]: { ...week, busyDays: [6] } };
+    expect(selectDailyPlan(state(planned)).ordered[0].pillar).toBe('work');
+    expect(selectDailyPlan(state({})).ordered[0].pillar).toBe('fun');
   });
 });

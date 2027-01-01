@@ -51,6 +51,12 @@ describe('smoothPath', () => {
     expect(Math.min(...drawn)).toBeGreaterThanOrEqual(0);
     expect(Math.max(...drawn)).toBeLessThanOrEqual(100);
   });
+  it('stays in range when a small step meets a very large one', () => {
+    const { d } = smoothPath([0, 1, 100].map((y, i) => ({ x: i * 10, y })));
+    const drawn = numbers(d).filter((_, i) => i % 2 === 1);
+    expect(Math.min(...drawn)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...drawn)).toBeLessThanOrEqual(100);
+  });
   it('reports a length at least as long as the straight line', () => {
     const { length } = smoothPath([{ x: 0, y: 0 }, { x: 30, y: 40 }]);
     expect(length).toBeGreaterThanOrEqual(50);
