@@ -7,14 +7,18 @@ Android emulator:
    that meets the rules (8+ chars, upper, number, symbol).
 2. Confirm the email (the test reads the confirmation mail from the local
    mail catcher and opens the link), then sign in.
-3. Go through all 7 onboarding steps (name + a unique username on the last).
+3. Go through the onboarding interview, which asks one question per screen:
+   start, type a name, pick the focus pillar, keep the suggested answer to one
+   goal, skip the next one, then tap **Skip the rest** to jump to the last
+   question and type a unique username. The full interview has 19 screens, or
+   18 when the prayer question does not apply.
 4. Pick **Design it by hand instead**, roll the dice 3 times, save.
 5. On Today, note the XP, tick the first quest.
 6. Check the XP on screen went up, and that `gamification.total_xp` in the
    database matches it.
 
 It also checks the database after onboarding (`onboarding_completed`,
-`username`) and after the avatar (`avatar_config` saved). All database reads
+`username`, `focus_pillar`) and after the avatar (`avatar_config` saved). All database reads
 use the test user's own session, so RLS applies as in the app.
 
 ## Why local Supabase
@@ -66,7 +70,8 @@ Failing steps save a screenshot and the device log in `e2e/artifacts/`.
 - The test finds things by `testID`, never by text, so it works in English, French and Arabic. If you rename or remove one of these,
   update the test: `login-create-account`, `login-email`, `login-password`,
   `login-submit`, `register-email`, `register-password`, `register-submit`,
-  `verify-title`, `verify-back-to-sign-in`, `onboarding-step-1` to `onboarding-step-7`, `onboarding-scroll`, `onboarding-continue`,
+  `verify-title`, `verify-back-to-sign-in`, `onboarding-step-1` to `onboarding-step-6`, `onboarding-scroll`, `onboarding-continue`,
+  `onboarding-skip`, `onboarding-skip-rest`, `interview-focus-family`,
   `onboarding-first-name`, `onboarding-username`, `ai-avatar-design-by-hand`,
   `avatar-randomize`, `avatar-save`, `today-scroll`, `quest-complete`,
   `today-total-xp`.

@@ -1,5 +1,5 @@
 import i18n from '../../i18n';
-import { clearInterview } from '../../features/interview/interview';
+import { clearAllInterviews, clearInterview } from '../../features/interview/interview';
 import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { Platform } from 'react-native';
 import { supabase } from '../../lib/supabase';
@@ -95,9 +95,15 @@ export const restoreSession = createAsyncThunk<
 >('auth/restoreSession', async () => {
   const {
     data: { session },
+    error,
   } = await supabase.auth.getSession();
   const user = session?.user;
-  if (!user) return null;
+  if (!user) {
+    // The session ended while the app was closed. An error can also mean "no
+    // connection to refresh it": then the session, and the answers, are kept.
+    if (!error) clearAllInterviews();
+    return null;
+  }
   const onboardingCompleted = await getOnboardingCompleted(user.id);
   return { userId: user.id, email: user.email ?? null, onboardingCompleted };
 });

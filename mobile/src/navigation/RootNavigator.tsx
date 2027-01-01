@@ -304,7 +304,7 @@ export function RootNavigator() {
     case 'needsOnboarding':
       return (
         <View style={styles.fill} onLayout={onOnboardingPainted}>
-          <OnboardingNavigator />
+          <OnboardingNavigator key={userId} />
         </View>
       );
     case 'ready':

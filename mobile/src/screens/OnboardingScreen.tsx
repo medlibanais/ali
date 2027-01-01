@@ -2,10 +2,10 @@
 // answer stays above the question and can be tapped to change it. Questions
 // and answers are described in features/interview.
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
-import { BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Button from '../components/Button';
 import Chip from '../components/Chip';
 import Field from '../components/Field';
@@ -21,6 +21,7 @@ import {
   clearInterview,
   INITIAL_DRAFT,
   loadInterview,
+  MAX_LENGTH,
   resetAnswer,
   saveInterview,
   stepsFor,
@@ -30,8 +31,8 @@ import {
   type Step,
   type StepId,
 } from '../features/interview/interview';
-import { labelFor } from '../i18n';
-import { staggerDelay } from '../lib/motion';
+import { appLocale, labelFor } from '../i18n';
+import { DURATION, staggerDelay } from '../lib/motion';
 import type { OnboardingStackParamList } from '../navigation/types';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { submitOnboarding } from '../store/slices/userSlice';
@@ -64,10 +65,12 @@ function useWording(draft: Draft) {
       case 'choice':
         return draft[step.field] ? labelFor('options', draft[step.field]) : null;
       case 'many':
-        return draft[step.field].map((o) => labelFor('options', o)).join(', ') || null;
+        return draft[step.field].map((o) => labelFor('options', o)).join(t('interview.comma')) || null;
       case 'number': {
         const value = draft[step.field];
-        return step.unit === 'times' ? t('interview.times', { count: value }) : t(`interview.${step.unit}`, { value });
+        return step.unit === 'times'
+          ? t('interview.times', { count: value })
+          : t(`interview.${step.unit}`, { value: value.toLocaleString(appLocale()) });
       }
     }
   };
@@ -110,9 +113,39 @@ export function OnboardingScreen({ navigation }: Props) {
   const previous = index > 1 ? steps[index - 1] : null;
   const last = index === steps.length - 1;
   const { question, answer } = useWording(draft);
+  const asked = question(step);
 
+  // One tap acts on one question. A press counts only for the question it was
+  // made on, and not until that question has been up for a moment, so the
+  // second half of a double tap never lands on the next one.
+  const shown = useRef({ id: step.id, at: 0 });
+  useLayoutEffect(() => {
+    shown.current = { id: step.id, at: Date.now() };
+  }, [step.id]);
+  const claimPress = (): boolean => {
+    const now = Date.now();
+    // abs: a clock set back must not lock the buttons.
+    if (submitting || shown.current.id !== step.id || Math.abs(now - shown.current.at) < DURATION.max) return false;
+    shown.current.at = now;
+    return true;
+  };
+
+  // Phones: say the new question. The web build cannot announce, so there the
+  // live region around the question does it; never both.
+  const announced = useRef(step.id);
   useEffect(() => {
-    if (userId && stepId !== 'hello') saveInterview(userId, { step: stepId, skipped, draft });
+    if (announced.current === step.id) return;
+    announced.current = step.id;
+    if (Platform.OS !== 'web') AccessibilityInfo.announceForAccessibility(asked);
+  }, [step.id, asked]);
+
+  // This screen stays mounted under the avatar screen: once the answers are
+  // saved, going back must not put the draft on the device again.
+  const saved = useRef(false);
+  // A layout effect runs with the render itself. A later one could still be
+  // waiting when the session ends, and write the draft back after its removal.
+  useLayoutEffect(() => {
+    if (userId && stepId !== 'hello' && !saved.current) saveInterview(userId, { step: stepId, skipped, draft });
   }, [userId, stepId, skipped, draft]);
 
   const set = <K extends keyof Draft>(field: K, value: Draft[K]) => {
@@ -121,6 +154,7 @@ export function OnboardingScreen({ navigation }: Props) {
   };
   const go = useCallback((id: StepId) => {
     setError(null);
+    shown.current = { id, at: Date.now() };
     setStepId(id);
   }, []);
 
@@ -144,6 +178,7 @@ export function OnboardingScreen({ navigation }: Props) {
     const result = await dispatch(submitOnboarding(toPayload(draft, deviceTimezone())));
     setSubmitting(false);
     if (submitOnboarding.fulfilled.match(result)) {
+      saved.current = true;
       if (userId) clearInterview(userId);
       // Next step: the Future Self avatar, generated from a photo (the
       // hand-built SVG creator is one tap away from there).
@@ -154,7 +189,7 @@ export function OnboardingScreen({ navigation }: Props) {
   };
 
   const next = () => {
-    if (submitting) return;
+    if (!claimPress()) return;
     if (!canContinue(step, draft)) {
       setError(t(step.id === 'firstName' ? 'onboarding.tellUsYourFirst' : 'onboarding.n320CharsLowercase'));
       return;
@@ -165,11 +200,21 @@ export function OnboardingScreen({ navigation }: Props) {
   };
 
   const skip = () => {
+    if (!claimPress()) return;
     const after = resetAnswer(step, draft);
     setDraft(after);
     setSkipped((cur) => [...cur.filter((id) => id !== step.id), step.id]);
     const list = stepsFor(after);
     go(list[list.findIndex((s) => s.id === step.id) + 1].id);
+  };
+
+  const skipRest = () => {
+    if (claimPress()) go('username');
+  };
+
+  // Back moves under the finger when the skip buttons go away.
+  const pressBack = () => {
+    if (claimPress()) back();
   };
 
   const input = () => {
@@ -186,13 +231,12 @@ export function OnboardingScreen({ navigation }: Props) {
           <View>
             <Field
               label={t('interview.yourAnswer')}
-              accessibilityLabel={question(step)}
+              accessibilityLabel={asked}
               testID={step.id === 'firstName' ? 'onboarding-first-name' : isUsername ? 'onboarding-username' : `interview-${step.id}`}
               value={draft[step.field]}
               onChangeText={(text) => set(step.field, isUsername ? cleanUsername(text) : text)}
               placeholder={t(`onboarding.${step.placeholder}`)}
-              error={error}
-              maxLength={isUsername ? 20 : 120}
+              maxLength={MAX_LENGTH[step.field]}
               autoCapitalize={isUsername ? 'none' : step.id === 'firstName' ? 'words' : 'sentences'}
               autoCorrect={!isUsername}
               returnKeyType={last ? 'done' : 'next'}
@@ -223,10 +267,11 @@ export function OnboardingScreen({ navigation }: Props) {
         );
       case 'pillar':
         return (
-          <View style={styles.chips}>
+          <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={asked}>
             {PILLARS.map((pillar) => (
               <Chip
                 key={pillar}
+                role="radio"
                 testID={`interview-focus-${pillar}`}
                 label={PILLAR_LABELS[pillar]}
                 dotColor={pillarInk(pillar)}
@@ -238,10 +283,11 @@ export function OnboardingScreen({ navigation }: Props) {
         );
       case 'choice':
         return (
-          <View style={styles.chips}>
+          <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={asked}>
             {step.options.map((option) => (
               <Chip
                 key={option}
+                role="radio"
                 label={labelFor('options', option)}
                 selected={draft[step.field] === option}
                 // Both fields are checked against `options` when a draft loads.
@@ -261,6 +307,7 @@ export function OnboardingScreen({ navigation }: Props) {
               {step.options.map((option) => (
                 <Chip
                   key={option}
+                  role="checkbox"
                   label={labelFor('options', option)}
                   selected={chosen.includes(option)}
                   onPress={() =>
@@ -293,7 +340,7 @@ export function OnboardingScreen({ navigation }: Props) {
               testID="interview-previous"
               accessibilityRole="button"
               accessibilityLabel={t('interview.editAnswer', { answer: previousAnswer })}
-              onPress={back}
+              onPress={pressBack}
               disabled={submitting}
               style={({ pressed }) => [styles.reply, pressed && styles.pressed]}
             >
@@ -304,28 +351,38 @@ export function OnboardingScreen({ navigation }: Props) {
           </FadeInUp>
         ) : null}
 
-        <FadeInUp key={step.id} delay={staggerDelay(previous ? 1 : 0)}>
-          <View style={styles.speaker}>
-            <View style={styles.badge}>
-              <CoachIcon size={18} color={colors.onAccent} />
+        {/* Stays mounted while its content changes: that is what browsers announce. */}
+        <View aria-live={Platform.OS === 'web' ? 'polite' : undefined}>
+          <FadeInUp key={step.id} delay={staggerDelay(previous ? 1 : 0)}>
+            <View style={styles.speaker}>
+              <View style={styles.badge}>
+                <CoachIcon size={18} color={colors.onAccent} />
+              </View>
+              <Txt variant="meta">{step.pillar ? PILLAR_LABELS[step.pillar] : t('common.appName')}</Txt>
             </View>
-            <Txt variant="meta">{step.pillar ? PILLAR_LABELS[step.pillar] : t('common.appName')}</Txt>
-          </View>
-          <Txt
-            testID={`onboarding-step-${index + 1}`}
-            variant="headline"
-            accessibilityRole="header"
-            accessibilityLiveRegion="polite"
-            style={styles.question}
-          >
-            {question(step)}
-          </Txt>
+            <Txt
+              testID={`onboarding-step-${index + 1}`}
+              variant="headline"
+              accessibilityRole="header"
+              style={styles.question}
+            >
+              {asked}
+            </Txt>
+          </FadeInUp>
+        </View>
+        <FadeInUp key={`a-${step.id}`} delay={staggerDelay(previous ? 1 : 0)}>
           <GlassCard>{input()}</GlassCard>
         </FadeInUp>
       </View>
 
-      {error && step.kind !== 'text' ? (
-        <Txt variant="caption" color={colors.danger} accessibilityLiveRegion="polite" style={styles.note}>
+      {error ? (
+        <Txt
+          variant="caption"
+          color={colors.danger}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={styles.note}
+        >
           {error}
         </Txt>
       ) : null}
@@ -345,12 +402,12 @@ export function OnboardingScreen({ navigation }: Props) {
         />
         <View style={styles.secondary}>
           {index > 0 ? (
-            <Button variant="ghost" title={t('onboarding.back')} onPress={back} disabled={submitting} testID="onboarding-back" />
+            <Button variant="ghost" title={t('onboarding.back')} onPress={pressBack} disabled={submitting} testID="onboarding-back" />
           ) : null}
           {!step.required && step.kind !== 'intro' ? (
             <>
               <Button variant="ghost" title={t('common.skip')} onPress={skip} testID="onboarding-skip" />
-              <Button variant="ghost" title={t('interview.skipRest')} onPress={() => go('username')} testID="onboarding-skip-rest" />
+              <Button variant="ghost" title={t('interview.skipRest')} onPress={skipRest} testID="onboarding-skip-rest" />
             </>
           ) : null}
         </View>

@@ -1863,11 +1863,12 @@
     "nextUpEmpty": "No quests yet today. Open Today to load them.",
     "openQuest": "Open quest: {{title}}",
     "loadFailed": "Could not load this card.",
-    "chartEmpty": "Your first finished quest draws this chart."
+    "chartEmpty": "Your first finished quest draws this chart.",
+    "chartIdle": "No XP in the last 7 days. One quest starts it again."
   },
   "interview": {
     "hello": "Hi. I build your days around who you want to become. A few questions, about two minutes.",
-    "helloNote": "Skip anything you like. Your answers stay on this device until the end, so you can stop and come back.",
+    "helloNote": "Skip anything you like. Your answers stay on this device until the end. While you stay signed in, you can stop and come back.",
     "begin": "Let's start",
     "firstName": "What should I call you?",
     "focus": "Good to meet you, {{name}}. Which pillar matters most right now?",
@@ -1898,6 +1899,7 @@
     "times_other": "{{count}} a week",
     "hours": "{{value}} h",
     "hoursWeek": "{{value}} h a week",
-    "liters": "{{value}} L"
+    "liters": "{{value}} L",
+    "comma": ", "
   }
 }

@@ -55,6 +55,18 @@ type NumberKey = KeysOf<number>;
 type ListKey = KeysOf<string[]>;
 type TextKey = 'firstName' | 'dreamBody' | 'careerGoal' | 'skill' | 'prayerFrequency' | 'spiritualPractice' | 'username';
 
+/** Longest answers, in characters. The database refuses a first name over 50
+ *  and goal texts over 300 (migration 0031); a username has at most 20. */
+export const MAX_LENGTH: Record<TextKey, number> = {
+  firstName: 50,
+  dreamBody: 120,
+  careerGoal: 120,
+  skill: 120,
+  prayerFrequency: 120,
+  spiritualPractice: 120,
+  username: 20,
+};
+
 export type StepId =
   | 'hello' | 'firstName' | 'focus' | 'workouts' | 'sleep' | 'water' | 'dreamBody' | 'calls' | 'qualityTime'
   | 'deepWork' | 'career' | 'skill' | 'hobbies' | 'funHours' | 'religion' | 'prayer' | 'practice'
@@ -81,7 +93,7 @@ const STEPS: readonly Step[] = [
   { id: 'dreamBody', pillar: 'health', kind: 'text', field: 'dreamBody', placeholder: 'forExampleLeanAnd' },
   { id: 'calls', pillar: 'family', kind: 'choice', field: 'callFrequency', options: ['weekly', 'bi-weekly', 'monthly'] },
   { id: 'qualityTime', pillar: 'family', kind: 'number', field: 'qualityHours', min: 0, max: 20, step: 1, unit: 'hoursWeek' },
-  { id: 'deepWork', pillar: 'work', kind: 'number', field: 'deepWorkHours', min: 0, max: 50, step: 1, unit: 'hoursWeek' },
+  { id: 'deepWork', pillar: 'work', kind: 'number', field: 'deepWorkHours', min: 0, max: 50, step: 5, unit: 'hoursWeek' },
   { id: 'career', pillar: 'work', kind: 'text', field: 'careerGoal', placeholder: 'forExampleSeniorSoftware' },
   { id: 'skill', pillar: 'work', kind: 'text', field: 'skill', placeholder: 'forExampleMachineLearning' },
   { id: 'hobbies', pillar: 'fun', kind: 'many', field: 'hobbies', options: ['sports', 'gaming', 'reading', 'travel', 'music', 'cooking', 'outdoors', 'art'] },
@@ -113,11 +125,15 @@ export function resetAnswer(step: Step, draft: Draft): Draft {
   return step.kind === 'intro' ? draft : { ...draft, [step.field]: INITIAL_DRAFT[step.field] };
 }
 
+/** Counts whole characters like the database does, so an emoji is never cut in half. */
+const cut = (text: string, field: TextKey): string => Array.from(text).slice(0, MAX_LENGTH[field]).join('');
+
 export function toPayload(draft: Draft, timezone: string): OnboardingPayload {
-  const prayer = draft.religion === 'None' ? '' : draft.prayerFrequency.trim();
+  const text = (field: TextKey): string => cut(draft[field].trim(), field).trim();
+  const prayer = draft.religion === 'None' ? '' : text('prayerFrequency');
   return {
-    username: draft.username.trim().toLowerCase(),
-    first_name: draft.firstName.trim(),
+    username: text('username').toLowerCase(),
+    first_name: text('firstName'),
     timezone,
     goals: {
       focus_pillar: draft.focus,
@@ -127,14 +143,14 @@ export function toPayload(draft: Draft, timezone: string): OnboardingPayload {
       call_parents_frequency: draft.callFrequency,
       quality_time_hours_per_week: draft.qualityHours,
       deep_work_hours_per_week: draft.deepWorkHours,
-      career_goal: draft.careerGoal.trim(),
-      skill_to_develop: draft.skill.trim(),
+      career_goal: text('careerGoal'),
+      skill_to_develop: text('skill'),
       hobbies: draft.hobbies,
       weekly_fun_hours: draft.weeklyFunHours,
       religion: draft.religion || null,
       prayer_frequency: draft.religion === 'Muslim' ? '5_daily' : prayer || null,
-      spiritual_practice: draft.spiritualPractice.trim() || null,
-      dream_body: draft.dreamBody.trim(),
+      spiritual_practice: text('spiritualPractice') || null,
+      dream_body: text('dreamBody'),
       dream_personality: draft.dreamPersonality,
     },
   };
@@ -142,7 +158,8 @@ export function toPayload(draft: Draft, timezone: string): OnboardingPayload {
 
 // ---- Saved draft ------------------------------------------------------
 // Kept on this device, per account. It can hold a religion, so it is
-// removed when the interview ends and when the account signs out.
+// removed when the interview ends, when the account signs out, and when the
+// session expires.
 
 export interface SavedInterview {
   step: StepId;
@@ -150,7 +167,8 @@ export interface SavedInterview {
   draft: Draft;
 }
 
-const key = (userId: string) => `grow.interview.v1.${userId}`;
+const PREFIX = 'grow.interview.v1.';
+const key = (userId: string) => `${PREFIX}${userId}`;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Trusts nothing in storage: a wrong or old value falls back to the start
@@ -171,7 +189,7 @@ export function restore(saved: unknown): SavedInterview | null {
       : step.kind === 'pillar' ? PILLARS.some((p) => p === v)
       : step.kind === 'choice' ? typeof v === 'string' && step.options.includes(v)
       : Array.isArray(v) && v.every((x) => typeof x === 'string' && step.options.includes(x));
-    if (ok) put(step.field, v);
+    if (ok) put(step.field, step.kind === 'text' ? cut(String(v), step.field) : v);
   }
   const steps = stepsFor(draft);
   const wanted = steps.findIndex((s) => s.id === saved.step);
@@ -188,6 +206,15 @@ export const saveInterview = (userId: string, saved: SavedInterview): void => wr
 export function clearInterview(userId: string): void {
   try {
     kvStore.delete(key(userId));
+  } catch {
+    // Storage unavailable: then nothing was saved either.
+  }
+}
+
+/** Every account's draft on this device, for when the account is no longer known. */
+export function clearAllInterviews(): void {
+  try {
+    for (const k of kvStore.keys()) if (k.startsWith(PREFIX)) kvStore.delete(k);
   } catch {
     // Storage unavailable: then nothing was saved either.
   }

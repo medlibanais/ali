@@ -1,12 +1,12 @@
 import {
-  canContinue, cleanUsername, clearInterview, INITIAL_DRAFT, loadInterview, resetAnswer, restore, saveInterview,
+  canContinue, cleanUsername, clearAllInterviews, clearInterview, INITIAL_DRAFT, loadInterview, resetAnswer, restore, saveInterview,
   stepsFor, toPayload, type Draft,
 } from '../interview';
 
 const mockStore = new Map<string, string>();
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../lib/kvStore', () => ({
-  kvStore: { delete: (k: string) => mockStore.delete(k) },
+  kvStore: { delete: (k: string) => mockStore.delete(k), keys: () => [...mockStore.keys()] },
   readJson: (k: string) => JSON.parse(mockStore.get(k) ?? 'null'),
   writeJson: (k: string, v: unknown) => mockStore.set(k, JSON.stringify(v)),
 }));
@@ -40,7 +40,24 @@ describe('questions', () => {
   });
 });
 
+describe('deep work', () => {
+  it('moves in steps of five hours', () => {
+    expect(step('deepWork')).toMatchObject({ min: 0, max: 50, step: 5 });
+  });
+});
+
 describe('toPayload', () => {
+  it('cuts long text after trimming, within the database limits', () => {
+    const long = 'x'.repeat(400);
+    const out = toPayload(draft({ firstName: `  ${'n'.repeat(60)}`, careerGoal: long, skill: long, dreamBody: long, spiritualPractice: long, prayerFrequency: long }), 'UTC');
+    expect(out.first_name).toBe('n'.repeat(50));
+    for (const text of [out.goals.career_goal, out.goals.skill_to_develop, out.goals.dream_body, out.goals.spiritual_practice, out.goals.prayer_frequency]) {
+      expect(text).toBe('x'.repeat(120));
+    }
+  });
+  it('never cuts an emoji in half', () => {
+    expect(toPayload(draft({ firstName: `${'n'.repeat(49)}🌙🌙` }), 'UTC').first_name).toBe(`${'n'.repeat(49)}🌙`);
+  });
   it('saves the focus pillar and trims text', () => {
     const out = toPayload(draft({ focus: 'work', firstName: ' Sam ', careerGoal: ' CTO ' }), 'Africa/Tunis');
     expect(out).toMatchObject({ first_name: 'Sam', username: 'sam_1', timezone: 'Africa/Tunis' });
@@ -61,6 +78,21 @@ describe('saved draft', () => {
     expect(loadInterview('b')).toBeNull();
     clearInterview('a');
     expect(loadInterview('a')).toBeNull();
+  });
+  it('clears the drafts of every account and nothing else', () => {
+    const saved = { step: 'skill' as const, skipped: [], draft: draft({ religion: 'Muslim' }) };
+    saveInterview('a', saved);
+    saveInterview('b', saved);
+    mockStore.set('grow.onboarded.a', '1');
+    clearAllInterviews();
+    expect(loadInterview('a')).toBeNull();
+    expect(loadInterview('b')).toBeNull();
+    expect(mockStore.get('grow.onboarded.a')).toBe('1');
+  });
+  it('shortens a name that is too long instead of losing it', () => {
+    const out = restore({ step: 'focus', draft: { ...draft(), firstName: 'n'.repeat(60) } });
+    expect(out?.draft.firstName).toBe('n'.repeat(50));
+    expect(out?.step).toBe('focus');
   });
   it('replaces damaged values one by one', () => {
     const out = restore({ step: 'skill', skipped: 'x', draft: { ...draft(), workoutsPerWeek: 99, hobbies: ['reading', 'x'], focus: 'money', skill: 'Go' } });

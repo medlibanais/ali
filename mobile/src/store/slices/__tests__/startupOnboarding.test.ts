@@ -8,6 +8,7 @@ import authReducer, { restoreSession } from '../authSlice';
 import userReducer, { submitOnboarding } from '../userSlice';
 import { rememberOnboardingCompleted } from '../../../lib/onboardingCache';
 import { kvStore } from '../../../lib/kvStore';
+import { INITIAL_DRAFT, toPayload } from '../../../features/interview/interview';
 
 jest.mock('../../../lib/notifications', () => ({
   unregisterDeviceForPush: () => Promise.resolve(),
@@ -129,6 +130,50 @@ describe('saving onboarding', () => {
     ]);
     expect(mockWrites[0].values.onboarding_completed).toBeUndefined();
     expect(completedWrite()).toBe(mockWrites[2]);
+  });
+
+  it('writes the interview answers to user_goals', async () => {
+    const store = makeStore();
+    const payload = toPayload(
+      {
+        ...INITIAL_DRAFT,
+        firstName: 'Rim',
+        username: 'returning_user',
+        focus: 'family',
+        workoutsPerWeek: 4,
+        deepWorkHours: 25,
+        callFrequency: 'monthly',
+        careerGoal: 'Teacher',
+        hobbies: ['reading'],
+        religion: 'Muslim',
+        dreamBody: 'Strong',
+        dreamPersonality: ['calm'],
+      },
+      'Africa/Tunis',
+    );
+    const result = await store.dispatch(submitOnboarding(payload));
+    expect(submitOnboarding.fulfilled.match(result)).toBe(true);
+    const goals = mockWrites.filter((w) => w.table === 'user_goals');
+    expect(goals).toHaveLength(1);
+    expect(goals[0].values).toEqual({
+      user_id: mockUser.id,
+      focus_pillar: 'family',
+      workouts_per_week: 4,
+      sleep_target_hours: 8,
+      water_liters_per_day: 2.5,
+      call_parents_frequency: 'monthly',
+      quality_time_hours_per_week: 5,
+      deep_work_hours_per_week: 25,
+      career_goal: 'Teacher',
+      skill_to_develop: '',
+      hobbies: ['reading'],
+      weekly_fun_hours: 8,
+      religion: 'Muslim',
+      prayer_frequency: '5_daily',
+      spiritual_practice: null,
+      dream_body: 'Strong',
+      dream_personality: ['calm'],
+    });
   });
 
   it('does not mark onboarding complete when the goals fail, and a retry finishes', async () => {
