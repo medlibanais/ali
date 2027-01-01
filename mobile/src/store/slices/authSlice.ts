@@ -1,4 +1,5 @@
 import i18n from '../../i18n';
+import { clearInterview } from '../../features/interview/interview';
 import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { Platform } from 'react-native';
 import { supabase } from '../../lib/supabase';
@@ -247,7 +248,14 @@ export const resendVerification = createAsyncThunk<
   }
 });
 
-export const logout = createAsyncThunk<void, void>('auth/logout', async () => {
+export const logout = createAsyncThunk<
+  void,
+  void,
+  { state: { auth: AuthState } }
+>('auth/logout', async (_, { getState }) => {
+  // An unfinished interview can hold a religion: it leaves with its owner.
+  const { userId } = getState().auth;
+  if (userId) clearInterview(userId);
   // Stop this phone getting the signed-out user's pushes (never throws).
   await unregisterDeviceForPush();
   // The next person must not see this one's avatar while theirs draws.
