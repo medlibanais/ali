@@ -67,7 +67,10 @@ export function usePushNotifications(
 
   const onResponse = useCallback(
     (response: Notifications.NotificationResponse) => {
-      const id = response.notification.request.identifier;
+      // On Android any extra on the launch intent (a shortcut, a launcher)
+      // arrives here as a tap. Only a real notification has an id.
+      const id: string | null = response.notification.request.identifier;
+      if (!id) return;
       if (handled.current.has(id)) return;
       handled.current.add(id);
       go(routeForPush(response.notification.request.content.data));
