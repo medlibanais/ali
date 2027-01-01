@@ -32,9 +32,39 @@ export interface ThemeColors {
   tiles?: 'card' | 'block';
   /** True drops the blurred color halos behind screen headers. */
   flat?: boolean;
+  /**
+   * Lighter stand-ins for pillar colors that are too dark to read as text,
+   * thin lines or rings on this theme. `pillar` stays the data (fill) color.
+   */
+  pillarInk?: Partial<PillarColors>;
+  /** Frosted panel: fill, border and the light along the top edge. */
+  glass?: GlassColors;
+  /** Full-screen sunset behind every screen. Unset: soft ambient glows. */
+  horizon?: HorizonColors;
+  /**
+   * 'zine' sets titles in tall condensed capitals (Anton). 'soft' sets them
+   * in Inter SemiBold, sentence case.
+   */
+  type?: 'zine' | 'soft';
+}
+
+/** Full CSS colors (rgba allowed): never pass these to mix() or withAlpha(). */
+export interface GlassColors {
+  fill: string;
+  border: string;
+  sheen: string;
+}
+
+/** Hex colors, painted from the top of the screen to the bottom. */
+export interface HorizonColors {
+  sky: string;
+  haze: string;
+  rose: string;
+  amber: string;
 }
 
 export type ThemeId =
+  | 'dusk'
   | 'neon'
   | 'parchment'
   | 'forest'
@@ -53,6 +83,52 @@ export interface AppTheme {
 }
 
 export const THEMES: Record<ThemeId, AppTheme> = {
+  dusk: {
+    id: 'dusk',
+    name: 'Dusk',
+    dark: true,
+    colors: {
+      // "Locked in": near-black blue, a sunset on the horizon and frosted
+      // glass panels. Periwinkle is the one action and highlight color; the
+      // pillar colors are the data.
+      paper: '#07080D',
+      paperAlt: '#181B26',
+      card: '#11131B',
+      ink: '#F4F5FA',
+      inkSoft: '#B0B4C3',
+      inkFaint: '#8A8FA1',
+      line: '#232633',
+      outline: '#2B2F3D',
+      accent: '#7C9CFF',
+      onAccent: '#07080D',
+      gold: '#F2CC8F',
+      danger: '#FF7D7D',
+      flat: true,
+      type: 'soft',
+      glass: {
+        fill: 'rgba(255, 255, 255, 0.06)',
+        border: 'rgba(255, 255, 255, 0.10)',
+        sheen: 'rgba(255, 255, 255, 0.16)',
+      },
+      horizon: {
+        sky: '#2B2F73',
+        haze: '#5A3F7D',
+        rose: '#C4567A',
+        amber: '#F0A35E',
+      },
+      pillar: {
+        health: '#E07A5F',
+        family: '#81B29A',
+        work: '#3D5A80',
+        fun: '#F2CC8F',
+        spirituality: '#9D8189',
+      },
+      pillarInk: {
+        work: '#86A6D0',
+        spirituality: '#BFA3AB',
+      },
+    },
+  },
   neon: {
     id: 'neon',
     name: 'Neon',
@@ -297,6 +373,7 @@ export const THEMES: Record<ThemeId, AppTheme> = {
 };
 
 export const THEME_LIST: readonly AppTheme[] = [
+  THEMES.dusk,
   THEMES.neon,
   THEMES.midnight,
   THEMES.forest,
@@ -308,7 +385,7 @@ export const THEME_LIST: readonly AppTheme[] = [
   THEMES.ember,
 ];
 
-export const DEFAULT_THEME_ID: ThemeId = 'neon';
+export const DEFAULT_THEME_ID: ThemeId = 'dusk';
 
 export function isThemeId(value: unknown): value is ThemeId {
   return typeof value === 'string' && value in THEMES;
@@ -322,4 +399,14 @@ export function isThemeId(value: unknown): value is ThemeId {
 export const RISK_COLORS = {
   dark: { high: '#FF6B6B', moderate: '#FFD166', onTrack: '#3DDC84' },
   light: { high: '#C62828', moderate: '#975A16', onTrack: '#2E7D32' },
+} as const;
+
+/**
+ * Heat scale for intensity (balance map, XP bars), cool to hot. Fixed across
+ * themes so "hotter" always looks the same; one set per background
+ * brightness so each step stands out from its card.
+ */
+export const HEAT_COLORS = {
+  dark: ['#6F5BD6', '#C04FB0', '#F0864A', '#F0503C'],
+  light: ['#5B47C2', '#A83A98', '#C9601F', '#C4301F'],
 } as const;

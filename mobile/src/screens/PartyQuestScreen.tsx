@@ -38,8 +38,7 @@ import {
   radius,
   spacing,
   themed,
-  withAlpha,
-} from '../theme/tokens';
+  withAlpha, pillarInk } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'PartyQuest'>;
@@ -130,7 +129,7 @@ export function PartyQuestScreen({ navigation, route }: Props) {
   const { done, total } = partyProgress(state.members);
   const open = state.status === 'open';
   const isHost = state.creator_id === myId;
-  const pillarColor = colors.pillar[state.pillar];
+  const pillarColor = pillarInk(state.pillar);
 
   const doPart = async () => {
     try {

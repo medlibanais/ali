@@ -24,8 +24,7 @@ import {
   PILLAR_LABELS,
   radius,
   spacing,
-  withAlpha,
-} from '../theme/tokens';
+  withAlpha, pillarInk } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'QuestDetail'>;
@@ -66,7 +65,7 @@ export function QuestDetailScreen({ navigation, route }: Props) {
   const completingId = useAppSelector((state) => state.quests.completingId);
 
   const quest = liveQuest ?? paramQuest;
-  const pillarColor = colors.pillar[quest.pillar];
+  const pillarColor = pillarInk(quest.pillar);
   const skipsLeft = DAILY_SKIP_LIMIT - skipsUsed;
   const busy = completingId === quest.quest_id;
 
