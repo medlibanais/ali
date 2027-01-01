@@ -1,18 +1,18 @@
 // Loading layouts that mirror the real screens, so when the data lands the
 // content fills the same shapes instead of jumping around:
 //   - TodaySkeleton: greeting, the avatar with five pillar orbs on the
-//     orbit ellipse, then quest rows.
-//   - InsightsSkeleton: headline card, pillar bars, a bar chart and a
-//     line-chart card.
+//     orbit ellipse, quest rows, then the dashboard cards.
 //   - ChatSkeleton: coach and user bubbles, alternating sides.
 // Each layout shares one shimmer sweep (SkeletonGroup).
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { radius, spacing, themed, colors } from '../theme/tokens';
+import { radius, spacing, themed, colors, layout } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
-import Skeleton, { SkeletonCircle, SkeletonGroup, SkeletonText } from './Skeleton';
+import { ChartSkeleton, StatRowSkeleton } from './CardStates';
+import GlassCard from './GlassCard';
+import Skeleton, { SkeletonCircle, SkeletonGroup } from './Skeleton';
 
 // Same geometry as PillarOrbit (390pt Figma frame, scaled to the screen).
 const DESIGN_WIDTH = 390;
@@ -89,46 +89,11 @@ export function TodaySkeleton() {
         <QuestRowSkeleton />
         <QuestRowSkeleton />
       </View>
-    </SkeletonGroup>
-  );
-}
-
-const BAR_HEIGHTS = [0.45, 0.7, 0.55, 0.9, 0.35, 0.8, 0.6];
-
-export function InsightsSkeleton() {
-  const { t } = useTranslation();
-  useTheme();
-  return (
-    <SkeletonGroup accessibilityLabel={t('skeletons.loadingYourInsights')}>
-      {/* Headline: big number and a sentence */}
-      <View style={styles.card}>
-        <Skeleton height={34} width={110} />
-        <SkeletonText lines={2} style={styles.cardBody} />
-      </View>
-      {/* Pillars: five labeled bars */}
-      <View style={styles.card}>
-        <Skeleton height={16} width={90} style={styles.cardTitle} />
-        {[0.8, 0.55, 0.7, 0.4, 0.65].map((fill, i) => (
-          <View key={i} style={styles.pillarRow}>
-            <SkeletonCircle size={22} />
-            <Skeleton height={10} width={`${Math.round(fill * 100)}%`} style={styles.pillarBar} />
-          </View>
-        ))}
-      </View>
-      {/* Bar chart */}
-      <View style={styles.card}>
-        <Skeleton height={16} width={130} style={styles.cardTitle} />
-        <View style={styles.bars}>
-          {BAR_HEIGHTS.map((h, i) => (
-            <Skeleton key={i} height={Math.round(120 * h)} width={22} borderRadius={6} />
-          ))}
-        </View>
-        <Skeleton height={1} style={styles.axis} />
-      </View>
-      {/* Line chart card (collapsed accordion height) */}
-      <View style={styles.card}>
-        <Skeleton height={16} width={170} />
-        <Skeleton height={10} width={140} style={styles.cardBody} />
+      <View style={styles.boards}>
+        <StatRowSkeleton />
+        <GlassCard>
+          <ChartSkeleton height={150} bars />
+        </GlassCard>
       </View>
     </SkeletonGroup>
   );
@@ -159,6 +124,11 @@ export function ChatSkeleton() {
 
 const styles = themed(() =>
   StyleSheet.create({
+    boards: {
+      gap: layout.gap,
+      marginTop: layout.gap,
+      alignSelf: 'stretch',
+    },
     wrap: { paddingTop: spacing.lg },
     headerLine: { marginBottom: spacing.xs },
     headerTitle: { marginBottom: spacing.lg },
@@ -175,22 +145,6 @@ const styles = themed(() =>
     },
     questText: { flex: 1, marginHorizontal: spacing.md },
     questMeta: { marginTop: spacing.xs },
-    card: {
-      padding: spacing.lg,
-      marginTop: spacing.md,
-      borderRadius: radius.lg,
-      backgroundColor: colors.card,
-    },
-    cardTitle: { marginBottom: spacing.md },
-    cardBody: { marginTop: spacing.md },
-    pillarRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
-    pillarBar: { marginStart: spacing.md, flexShrink: 1 },
-    bars: {
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-      justifyContent: 'space-between',
-      height: 120,
-    },
     axis: { marginTop: spacing.xs },
     chat: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
     coachRow: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: spacing.md },

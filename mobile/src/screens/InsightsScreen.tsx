@@ -1,6 +1,6 @@
-// Insights: a short, readable summary of the week or month. One headline
-// number, a few plain-language takeaways, one trend chart and the pillar
-// bars. Everything reads real data (daily_scores, gamification, ai_insights).
+// Insights: the 28-day dashboard first (features/dashboard/InsightsBoard),
+// then a readable summary of the week or month, habits and the whole year.
+// Everything reads real data (daily_scores, gamification, ai_insights).
 
 import React, { useMemo, useState } from 'react';
 import i18n, { appLocale } from '../i18n';
@@ -11,24 +11,21 @@ import Accordion from '../components/Accordion';
 import Card from '../components/Card';
 import EmptyState from '../components/EmptyState';
 import Hairline from '../components/Hairline';
-import PillarBar from '../components/PillarBar';
 import Screen from '../components/Screen';
 import SegmentedControl from '../components/SegmentedControl';
 import Skeleton from '../components/Skeleton';
-import { InsightsSkeleton } from '../components/ScreenSkeletons';
+import { InsightsBoardSkeleton } from '../components/CardStates';
+import InsightsBoard, { BOARD_DAYS } from '../features/dashboard/InsightsBoard';
+import { useDashboardSeries } from '../features/dashboard/useDashboard';
 import Txt from '../components/Txt';
-import LineChart from '../components/charts/LineChart';
 import TimeOfDayHistogram from '../components/charts/TimeOfDayHistogram';
 import YearHeatmap from '../components/charts/YearHeatmap';
 import StreakGauge from '../components/charts/StreakGauge';
 import { PillarGlyph, ShareGlyph, SparklesGlyph } from '../components/icons';
 import {
-  pillarAverages,
   summarizePeriod,
   useAiInsights,
-  useScoresRange,
   useStreakInfo,
-  type DayScore,
   type PeriodSummary,
 } from '../features/analytics/api';
 import {
@@ -49,7 +46,7 @@ import { localDateOf } from '../lib/offlineQueue';
 import ShareStorySheet from '../features/share/ShareStorySheet';
 import { titleForLevel } from '../lib/levels';
 import { useAppSelector } from '../store/hooks';
-import { colors, PILLAR_LABELS, radius, spacing, withAlpha } from '../theme/tokens';
+import { colors, PILLAR_LABELS, layout, radius, spacing, withAlpha, pillarInk } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 type Period = 'week' | 'month';
@@ -59,13 +56,6 @@ const PERIOD_OPTIONS: { value: Period; label: string }[] = [
 ];
 
 const WEEKDAYS = (): string[] => [i18n.t('insights.sunday'), i18n.t('insights.monday'), i18n.t('insights.tuesday'), i18n.t('insights.wednesday'), i18n.t('insights.thursday'), i18n.t('insights.friday'), i18n.t('insights.saturday')];
-
-function shortLabel(iso: string, period: Period): string {
-  const d = new Date(`${iso}T12:00:00`);
-  return period === 'week'
-    ? d.toLocaleDateString(appLocale(), { weekday: 'short' })
-    : `${d.getMonth() + 1}/${d.getDate()}`;
-}
 
 function verdict(s: PeriodSummary, period: Period): string {
   if (s.activeDays === 0) {
@@ -156,24 +146,6 @@ function Takeaways({ items }: { items: string[] }) {
   );
 }
 
-function Pillars({ days }: { days: DayScore[] }) {
-  const { t } = useTranslation();
-  const avgs = pillarAverages(days.filter((d) => d.assigned > 0)).sort((a, b) => b.value - a.value);
-  return (
-    <Card style={styles.card}>
-      <Txt variant="heading" style={styles.cardTitle}>
-        {t('insights.yourPillars')}
-      </Txt>
-      <Txt variant="caption" color={colors.inkFaint} style={styles.cardSubtitle}>
-        {t('insights.averageScorePerPillar')}
-      </Txt>
-      {avgs.map((p) => (
-        <PillarBar key={p.pillar} pillar={p.pillar} value={p.value} />
-      ))}
-    </Card>
-  );
-}
-
 // Predicted chance of completing a quest tomorrow (server, hourly).
 function StreakOutlook() {
   const { t } = useTranslation();
@@ -244,7 +216,7 @@ function PatternFacts({ p }: { p: BehavioralPatterns }) {
     facts.push({
       label: t('insights.needsLove14Days'),
       value: PILLAR_LABELS[p.neglected_pillar],
-      color: colors.pillar[p.neglected_pillar],
+      color: pillarInk(p.neglected_pillar),
     });
   }
   if (facts.length === 0) return null;
@@ -405,27 +377,25 @@ export function InsightsScreen() {
   const gamification = useAppSelector((state) => state.gamification);
 
   const userId = useAppSelector((state) => state.auth.userId);
-  const timezone = useAppSelector((state) => state.user.profile?.timezone);
-  const today = todayInTimezone(timezone);
-  const scores = useScoresRange(userId, addDays(today, -59), today);
+  const series = useDashboardSeries();
+  const { rows, today } = series;
   const streak = useStreakInfo(userId);
   const aiInsights = useAiInsights(userId);
 
   const { current, previous } = useMemo(() => {
-    const len = period === 'week' ? 7 : 30;
+    const len = period === 'week' ? 7 : BOARD_DAYS;
     const cutoff = addDays(today, 1 - len);
     const previousStart = addDays(today, 1 - 2 * len);
-    const rows = scores.data ?? [];
     return {
       current: rows.filter((d) => d.date >= cutoff),
       previous: rows.filter((d) => d.date >= previousStart && d.date < cutoff),
     };
-  }, [period, scores.data, today]);
+  }, [period, rows, today]);
 
   const weekSummary = useMemo(() => {
     const cutoff = addDays(today, -6);
-    return summarizePeriod((scores.data ?? []).filter((d) => d.date >= cutoff), []);
-  }, [scores.data, today]);
+    return summarizePeriod(rows.filter((d) => d.date >= cutoff), []);
+  }, [rows, today]);
 
   const summary = useMemo(() => summarizePeriod(current, previous), [current, previous]);
   const items = takeaways(summary, period);
@@ -436,7 +406,9 @@ export function InsightsScreen() {
   return (
     <Screen scroll>
       <View style={styles.titleRow}>
-        <Txt variant="title">{t('insights.insights')}</Txt>
+        <Txt variant="meta" numberOfLines={1} style={styles.metaLine}>
+          {`${new Date().toLocaleDateString(appLocale(), { day: 'numeric', month: 'short' })} · ${t('dashboard.last28')}`}
+        </Txt>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('insights.shareYourProgressAs')}
@@ -452,45 +424,30 @@ export function InsightsScreen() {
         </Pressable>
       </View>
 
-      <SegmentedControl<Period> options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />
-
-      {scores.isLoading ? (
+      {series.status === 'loading' ? (
         <View style={styles.section}>
-          <InsightsSkeleton />
+          <InsightsBoardSkeleton />
         </View>
-      ) : scores.isLoadingError ? (
+      ) : series.status === 'error' ? (
         <View style={styles.section}>
           <EmptyState title={t('errors.loadProgress')} />
-          <Button title={t('common.retry')} onPress={() => void scores.refetch()} />
+          <Button title={t('common.retry')} onPress={series.retry} />
         </View>
       ) : (
         <View style={styles.section}>
+          <InsightsBoard series={series} />
+          <View style={styles.period}>
+            <SegmentedControl<Period> options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />
+          </View>
           <Headline s={summary} period={period} />
           <Takeaways items={items} />
           <WeeklyExperiment userId={userId} today={localDateOf(new Date())} />
-
+          <View style={styles.gap} />
           <StreakOutlook />
 
           <Patterns />
 
-          <Pillars days={current} />
-
           <YearOfActivity />
-
-          <Accordion
-            title={t('insights.yourScoreDayBy')}
-            summary={t('insights.dailyScoresAgainstYour')}
-            style={styles.card}
-          >
-            <Txt variant="caption" color={colors.inkFaint} style={styles.cardSubtitle}>
-              {t('insights.tapAPointTo')}
-            </Txt>
-            <LineChart
-              data={current.map((d) => ({ label: shortLabel(d.date, period), value: d.overall }))}
-              height={170}
-              emptyLabel={t('insights.noScoresYet')}
-            />
-          </Accordion>
 
           <Momentum
             streak={streak.data?.current_streak ?? gamification.currentStreak}
@@ -546,17 +503,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: spacing.lg,
-    marginBottom: spacing.lg,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  gap: {
+    height: layout.gap,
+  },
+  metaLine: {
+    flex: 1,
+    marginEnd: spacing.md,
+  },
+  period: {
+    marginTop: spacing.xl,
+    marginBottom: spacing.md,
   },
   sharePill: {
     borderWidth: 1,
     borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.lg,
+    minHeight: layout.touch,
+    justifyContent: 'center',
   },
   section: {
-    marginTop: spacing.xl,
+    marginTop: spacing.xs,
     paddingBottom: spacing.xl,
   },
   card: {
@@ -574,6 +543,7 @@ const styles = StyleSheet.create({
   },
   headlineRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     marginVertical: spacing.xs,
   },

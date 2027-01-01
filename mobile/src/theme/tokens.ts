@@ -5,7 +5,7 @@
 // as components re-render.
 
 import i18n from '../i18n';
-import { DEFAULT_THEME_ID, THEMES, ThemeColors } from './themes';
+import { DEFAULT_THEME_ID, HEAT_COLORS, THEMES, type GlassColors, type ThemeColors } from './themes';
 
 let activeColors: ThemeColors = THEMES[DEFAULT_THEME_ID].colors;
 
@@ -112,7 +112,20 @@ export const radius = {
   sm: 12,
   md: 20,
   lg: 28,
+  /** Dashboard (bento) cards. */
+  card: 22,
   pill: 999,
+} as const;
+
+/** Page layout: space at the screen edges and between dashboard cards. */
+export const layout = {
+  screen: 16,
+  gap: 12,
+  /** Smallest allowed touch target. */
+  touch: 44,
+  /** The floating dock: its height and its distance from the bottom edge. */
+  dockHeight: 60,
+  dockBottom: 12,
 } as const;
 
 export const borderWidth = {
@@ -125,6 +138,7 @@ export const borderWidth = {
 export const fonts = {
   display: 'Anton_400Regular',
   title: 'Anton_400Regular',
+  light: 'Inter_300Light',
   body: 'Inter_400Regular',
   bodySemi: 'Inter_600SemiBold',
   bold: 'Inter_700Bold',
@@ -144,12 +158,46 @@ export function mix(a: string, b: string, t: number): string {
   return `#${out.join('')}`;
 }
 
+/** A pillar's color for text, thin lines and rings (readable on cards). */
+export function pillarInk(pillar: Pillar): string {
+  return activeColors.pillarInk?.[pillar] ?? activeColors.pillar[pillar];
+}
+
+/** The four heat steps for the active background, cool to hot. */
+export function heatScale(): readonly string[] {
+  return isDarkPalette() ? HEAT_COLORS.dark : HEAT_COLORS.light;
+}
+
+/** Heat color for a 0-100 value, blended between the four steps. */
+export function heatColor(value: number): string {
+  const steps = heatScale();
+  const at = (Math.max(0, Math.min(100, value)) / 100) * (steps.length - 1);
+  const i = Math.min(steps.length - 2, Math.floor(at));
+  return mix(steps[i], steps[i + 1], at - i);
+}
+
+/** The frosted panel of the active theme (full CSS colors, rgba allowed). */
+export function glassColors(): GlassColors {
+  if (activeColors.glass) return activeColors.glass;
+  const dark = isDarkPalette();
+  return {
+    fill: withAlpha(activeColors.card, dark ? 0.72 : 0.86),
+    border: dark ? activeColors.outline ?? activeColors.line : 'transparent',
+    sheen: withAlpha(dark ? activeColors.ink : activeColors.card, dark ? 0.07 : 0.5),
+  };
+}
+
+/** True when titles use sentence-case Inter instead of condensed capitals. */
+export function softType(): boolean {
+  return activeColors.type === 'soft';
+}
+
 /**
  * Pastel companions of a pillar's ink color (Figma: base for rings and
  * checkboxes, tint for soft fills behind icons and tags).
  */
 export function pillarPastels(pillar: Pillar) {
-  const ink = activeColors.pillar[pillar];
+  const ink = pillarInk(pillar);
   return {
     ink,
     base: mix(ink, activeColors.card, 0.38),
@@ -196,9 +244,9 @@ export function softSurface(level: 1 | 2 | 3 = 1) {
   return {
     // Dark themes: a translucent surface so the ambient glow behind the
     // screen seeps through (the frosted Glass panel adds a real blur).
-    backgroundColor: isDarkPalette() ? withAlpha(activeColors.card, 0.72) : activeColors.card,
+    backgroundColor: isDarkPalette() ? glassColors().fill : activeColors.card,
     borderWidth: isDarkPalette() ? borderWidth.hairline : 0,
-    borderColor: activeColors.outline ?? activeColors.line,
+    borderColor: isDarkPalette() ? glassColors().border : activeColors.line,
     ...softShadow(level),
   };
 }

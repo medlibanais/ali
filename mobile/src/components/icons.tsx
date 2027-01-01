@@ -11,7 +11,7 @@ import Svg, {
   Polyline,
   Rect,
 } from 'react-native-svg';
-import { colors, Pillar } from '../theme/tokens';
+import { colors, Pillar, pillarInk } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import i18n from '../i18n';
 
@@ -116,7 +116,7 @@ export function ProfileIcon({ size = 24, color = colors.inkFaint }: IconProps) {
 
 // Pillar glyphs
 
-export function HealthGlyph({ size = 20, color = colors.pillar.health }: IconProps) {
+export function HealthGlyph({ size = 20, color = pillarInk('health') }: IconProps) {
   useTheme();
   return (
     <Svg {...baseProps(size)}>
@@ -130,7 +130,7 @@ export function HealthGlyph({ size = 20, color = colors.pillar.health }: IconPro
   );
 }
 
-export function FamilyGlyph({ size = 20, color = colors.pillar.family }: IconProps) {
+export function FamilyGlyph({ size = 20, color = pillarInk('family') }: IconProps) {
   useTheme();
   return (
     <Svg {...baseProps(size)}>
@@ -145,7 +145,7 @@ export function FamilyGlyph({ size = 20, color = colors.pillar.family }: IconPro
   );
 }
 
-export function WorkGlyph({ size = 20, color = colors.pillar.work }: IconProps) {
+export function WorkGlyph({ size = 20, color = pillarInk('work') }: IconProps) {
   useTheme();
   return (
     <Svg {...baseProps(size)}>
@@ -161,7 +161,7 @@ export function WorkGlyph({ size = 20, color = colors.pillar.work }: IconProps) 
   );
 }
 
-export function FunGlyph({ size = 20, color = colors.pillar.fun }: IconProps) {
+export function FunGlyph({ size = 20, color = pillarInk('fun') }: IconProps) {
   useTheme();
   return (
     <Svg {...baseProps(size)}>
@@ -180,7 +180,7 @@ export function FunGlyph({ size = 20, color = colors.pillar.fun }: IconProps) {
 
 export function SpiritualityGlyph({
   size = 20,
-  color = colors.pillar.spirituality,
+  color = pillarInk('spirituality'),
 }: IconProps) {
   useTheme();
   return (
@@ -197,7 +197,7 @@ export function SpiritualityGlyph({
 
 export function PillarGlyph({ pillar, size = 20, color }: { pillar: Pillar; size?: number; color?: string }) {
   useTheme();
-  const resolved = color ?? colors.pillar[pillar];
+  const resolved = color ?? pillarInk(pillar);
   switch (pillar) {
     case 'health':
       return <HealthGlyph size={size} color={resolved} />;

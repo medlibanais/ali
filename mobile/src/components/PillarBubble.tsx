@@ -29,7 +29,7 @@ import { PillarGlyph } from './icons';
 import { playHaptic } from '../lib/haptics';
 import { EASE_STANDARD, SPRING } from '../lib/motion';
 import { PressableScale } from './Motion';
-import { colors, PILLAR_LABELS, pillarPastels, softShadow, themed } from '../theme/tokens';
+import { borderWidth, colors, PILLAR_LABELS, pillarPastels, softShadow, themed, withAlpha } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 export type PillarId = 'health' | 'family' | 'work' | 'fun' | 'spirituality';
@@ -67,6 +67,11 @@ export function PillarBubble({
   const { t } = useTranslation();
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
   const { ink, base, tint } = pillarPastels(pillar);
+  // Glass themes: a tinted see-through lens with a fine rim and a bright
+  // ring, instead of the solid pastel ball.
+  const glass = colors.glass !== undefined;
+  const track = glass ? withAlpha(ink, 0.18) : tint;
+  const coreFill = glass ? withAlpha(ink, expanded ? 1 : 0.14) : expanded ? base : tint;
 
   const strokeWidth = Math.max(5, Math.round(size * 0.08));
   const ringRadius = (size - strokeWidth) / 2 - 1;
@@ -127,7 +132,7 @@ export function PillarBubble({
             cx={size / 2}
             cy={size / 2}
             r={ringRadius}
-            stroke={tint}
+            stroke={track}
             strokeWidth={strokeWidth}
             fill="none"
           />
@@ -136,7 +141,7 @@ export function PillarBubble({
               cx={size / 2}
               cy={size / 2}
               r={ringRadius}
-              stroke={expanded ? ink : base}
+              stroke={expanded || glass ? ink : base}
               strokeWidth={strokeWidth}
               fill="none"
               strokeDasharray={`${circumference} ${circumference}`}
@@ -152,7 +157,9 @@ export function PillarBubble({
               width: core,
               height: core,
               borderRadius: core / 2,
-              backgroundColor: expanded ? base : tint,
+              backgroundColor: coreFill,
+              borderWidth: glass ? borderWidth.hairline : 0,
+              borderColor: withAlpha(ink, 0.35),
             },
           ]}
           pointerEvents="none"
@@ -161,7 +168,7 @@ export function PillarBubble({
           <Svg width={core} height={core} style={StyleSheet.absoluteFill}>
             <Defs>
               <RadialGradient id={`sheen-${pillar}`} cx="35%" cy="28%" r="60%">
-                <Stop offset="0" stopColor="#ffffff" stopOpacity={0.38} />
+                <Stop offset="0" stopColor="#ffffff" stopOpacity={glass ? 0.14 : 0.38} />
                 <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
               </RadialGradient>
             </Defs>
@@ -200,8 +207,10 @@ const styles = themed(() =>
     circle: {
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.card,
+      // Dense enough to hide the orbit's dashed line behind the glass.
+      backgroundColor: colors.glass ? withAlpha(colors.card, 0.82) : colors.card,
       ...softShadow(2),
+      ...(colors.glass ? { elevation: 0 } : null),
     },
     ringStart: {
       transform: [{ rotate: '-90deg' }],

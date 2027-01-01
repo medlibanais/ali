@@ -54,7 +54,7 @@ test('hydrates the saved theme and ignores junk', async () => {
 
   mockStorage.set('grow.theme_id', 'not-a-theme');
   await store.dispatch(hydrateTheme());
-  expect(store.getState().theme.themeId).toBe('neon');
+  expect(store.getState().theme.themeId).toBe('dusk');
 });
 
 test('setTheme applies, saves locally and on the profile', async () => {
@@ -73,7 +73,7 @@ test('setTheme freezes the old frame before switching', async () => {
     seen.push(store.getState().theme.themeId);
   });
   await store.dispatch(setTheme('midnight'));
-  expect(seen).toEqual(['neon']);
+  expect(seen).toEqual(['dusk']);
   expect(store.getState().theme.themeId).toBe('midnight');
 });
 
@@ -101,6 +101,6 @@ test('a theme picked on another device follows the user here', async () => {
 test('an empty profile adopts this device theme', async () => {
   const store = makeStore();
   await store.dispatch(syncThemeWithProfile(null));
-  expect(store.getState().theme.themeId).toBe('neon');
-  expect(mockUpdates).toEqual([{ theme_preference: 'neon' }]);
+  expect(store.getState().theme.themeId).toBe('dusk');
+  expect(mockUpdates).toEqual([{ theme_preference: 'dusk' }]);
 });

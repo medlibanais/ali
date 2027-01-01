@@ -186,7 +186,8 @@ export function SkeletonText({
 const styles = themed(() =>
   StyleSheet.create({
     block: {
-      backgroundColor: colors.paperAlt,
+      // See-through on glass themes, where a solid block looks like a hole.
+      backgroundColor: colors.glass ? withAlpha(colors.ink, 0.07) : colors.paperAlt,
       overflow: 'hidden',
     },
     band: {

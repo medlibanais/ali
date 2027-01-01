@@ -60,7 +60,8 @@ type TestStore = ReturnType<typeof makeStore>;
 
 const gam = (level: number) =>
   fetchGamification.fulfilled(
-    { level, total_xp: 0, xp_today: 0, current_streak: 0, best_streak: 0, achievements: [] },
+    { level, total_xp: 0, xp_today: 0,
+      xp_date: '2026-03-10', current_streak: 0, best_streak: 0, achievements: [] },
     'req',
   );
 

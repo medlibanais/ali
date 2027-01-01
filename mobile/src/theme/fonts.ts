@@ -8,6 +8,7 @@ declare const require: (name: string) => unknown;
 
 export const appFonts: Record<string, number> = {
   Anton_400Regular: require('@expo-google-fonts/anton/Anton_400Regular.ttf') as number,
+  Inter_300Light: require('@expo-google-fonts/inter/Inter_300Light.ttf') as number,
   Inter_400Regular: require('@expo-google-fonts/inter/Inter_400Regular.ttf') as number,
   Inter_500Medium: require('@expo-google-fonts/inter/Inter_500Medium.ttf') as number,
   Inter_600SemiBold: require('@expo-google-fonts/inter/Inter_600SemiBold.ttf') as number,
@@ -22,6 +23,7 @@ export const appFonts: Record<string, number> = {
 /** Arabic stand-in for each Latin face, matched by weight. */
 const ARABIC_FACE: Record<string, string> = {
   Anton_400Regular: 'Cairo_700Bold',
+  Inter_300Light: 'Cairo_400Regular',
   Inter_400Regular: 'Cairo_400Regular',
   Inter_500Medium: 'Cairo_400Regular',
   Inter_600SemiBold: 'Cairo_600SemiBold',

@@ -111,6 +111,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      # Linux gives outgoing connections any port from 32768 to 60999, so an npm
+      # download can be sitting on a Supabase port (54320-54329) when its
+      # container starts. Keep those ports out of that pool.
+      - name: Reserve the Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
@@ -154,6 +160,12 @@ jobs:
       # The emulator is x86_64: building one ABI halves the native build.
       ORG_GRADLE_PROJECT_reactNativeArchitectures: x86_64
     steps:
+      # Linux gives outgoing connections any port from 32768 to 60999, so an npm
+      # download can be sitting on a Supabase port (54320-54329) when its
+      # container starts. Keep those ports out of that pool.
+      - name: Reserve the Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - uses: actions/checkout@v4
 
       # Detox lands with PR #35. Until mobile/.detoxrc.js is on the branch

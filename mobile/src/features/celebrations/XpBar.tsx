@@ -18,6 +18,7 @@ import { cumulativeXpForLevel, levelProgress, MAX_LEVEL, titleForLevel, xpForLev
 import { useAppSelector } from '../../store/hooks';
 import { colors, fonts, radius, spacing, themed, withAlpha } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
+import { useProgressStatus } from '../dashboard/useDashboard';
 import { registerXpBar } from './anchors';
 
 export const XpBar = memo(function XpBar() {
@@ -25,6 +26,7 @@ export const XpBar = memo(function XpBar() {
   useTheme();
   const totalXp = useAppSelector((state) => state.gamification.totalXp);
   const level = useAppSelector((state) => state.gamification.level);
+  const status = useProgressStatus();
   const reduceMotion = useReducedMotion();
   const trackRef = useRef<View>(null);
 
@@ -84,21 +86,23 @@ export const XpBar = memo(function XpBar() {
   const into = atMax ? 0 : Math.max(0, totalXp - cumulativeXpForLevel(level));
   const span = atMax ? 0 : xpForLevel(level + 1);
   const title = titleForLevel(level);
+  // Level 1 with 0 XP is only the store's starting value until the first load.
+  const unknown = status === 'ready' ? null : t(status === 'loading' ? 'common.loading' : 'dashboard.noData');
 
   return (
     <View
       style={styles.wrap}
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={t('celebrations.level4', { level, title })}
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
+      accessibilityLabel={unknown ?? t('celebrations.level4', { level, title })}
+      accessibilityValue={unknown ? undefined : { min: 0, max: 100, now: Math.round(progress * 100) }}
     >
       <View style={styles.labels}>
         <Txt variant="caption" color={colors.ink} numberOfLines={1} style={styles.level}>
-          {`Lv ${level} · ${title}`}
+          {unknown ?? `Lv ${level} · ${title}`}
         </Txt>
         <Txt variant="caption" color={colors.inkSoft} numberOfLines={1}>
-          {atMax ? t('celebrations.maxLevel') : `${into.toLocaleString()} / ${span.toLocaleString()} XP`}
+          {unknown ? '' : atMax ? t('celebrations.maxLevel') : `${into.toLocaleString()} / ${span.toLocaleString()} XP`}
         </Txt>
       </View>
       <View ref={trackRef} style={styles.track} collapsable={false}>

@@ -26,7 +26,7 @@ import {
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import Txt from '../Txt';
 import { niceMax, type TimeBin, type TimeOfDay } from '../../features/analytics/patterns';
-import { colors, radius, spacing, themed, withAlpha } from '../../theme/tokens';
+import { colors, radius, spacing, themed, withAlpha, pillarInk } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
 
 const CHART_H = 168;
@@ -47,7 +47,7 @@ export interface TimeOfDayHistogramProps {
 function slotColor(key: TimeOfDay): string {
   if (key === 'morning') return colors.gold;
   if (key === 'afternoon') return colors.accent;
-  return colors.pillar.work;
+  return pillarInk('work');
 }
 
 /** Bar with rounded top corners only, from (0,0) to (w,h). */

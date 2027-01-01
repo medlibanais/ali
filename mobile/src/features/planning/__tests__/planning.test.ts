@@ -1,7 +1,7 @@
 import type { Quest } from '../../../api/types';
 import type { RootState } from '../../../store';
 import { buildTodayList } from '../../../store/selectors/today';
-import { buildTimeProposal, minutesFromCoachMessage, planMinutesForDay, strongestTime, weekStart, type DayFocus } from '../logic';
+import { buildTimeProposal, minutesFromCoachMessage, planMinutesForDay, strongestTime, weekStart, type DayFocus, type WeeklyPlan } from '../logic';
 import { selectDailyPlan } from '../selectors';
 
 const DATE = '2026-01-04';
@@ -61,6 +61,7 @@ describe('guided planning', () => {
       quest('next', 3), quest('extra', 4),
     ];
     const state = (focus: DayFocus | null) => ({
+      user: { goals: null },
       quests: { date: DATE, quests },
       planning: { data: { weeks: { [weekStart(DATE)]: { ...week, busyDays: [6] } }, focus, suggestion: null } },
     }) as unknown as RootState;
@@ -71,5 +72,28 @@ describe('guided planning', () => {
     const low = selectDailyPlan(state({ date: DATE, kind: 'low', ids: ['done', 'next'] }));
     expect(low.focused.map((q) => q.quest_id)).toEqual(['next']);
     expect(buildTodayList(quests, null, { ids: ['done', 'next'], focused: true }).ids).toEqual(['next']);
+  });
+
+  it('puts the focus pillar first when the week has no plan', () => {
+    const quests = [quest('a', 5, { pillar: 'work' }), quest('b', 5, { pillar: 'fun' })];
+    const state = (focus_pillar: 'fun' | 'work') => ({
+      user: { goals: { focus_pillar } },
+      quests: { date: DATE, quests },
+      planning: { data: { weeks: {}, focus: null, suggestion: null } },
+    }) as unknown as RootState;
+    expect(selectDailyPlan(state('fun')).ordered[0].quest_id).toBe('b');
+    expect(selectDailyPlan(state('work')).ordered[0].quest_id).toBe('a');
+  });
+
+  it('lets the weekly plan beat the focus pillar', () => {
+    const quests = [quest('a', 5, { pillar: 'fun' }), quest('b', 5, { pillar: 'work' })];
+    const state = (weeks: Record<string, WeeklyPlan>) => ({
+      user: { goals: { focus_pillar: 'fun' } },
+      quests: { date: DATE, quests },
+      planning: { data: { weeks, focus: null, suggestion: null } },
+    }) as unknown as RootState;
+    const planned = { [weekStart(DATE)]: { ...week, busyDays: [6] } };
+    expect(selectDailyPlan(state(planned)).ordered[0].pillar).toBe('work');
+    expect(selectDailyPlan(state({})).ordered[0].pillar).toBe('fun');
   });
 });

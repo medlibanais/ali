@@ -14,6 +14,7 @@ const EMAIL = `e2e-${RUN}@grow.test`;
 const PASSWORD = `Grow-${RUN}-9!`;
 const USERNAME = `e2e_${RUN}`.slice(0, 20);
 const FIRST_NAME = 'Detox';
+const FOCUS = 'family';
 
 const LONG = 30000;
 
@@ -161,17 +162,30 @@ describe('New user journey', () => {
   });
 
   it('2. completes the onboarding', async () => {
-    // Steps 1-6 have usable defaults; step 7 needs a name and a username.
-    for (let step = 1; step <= 6; step += 1) {
-      await waitFor(element(by.id(`onboarding-step-${step}`))).toExist().withTimeout(LONG);
-      await tapInScroll('onboarding-continue', 'onboarding-scroll');
-    }
+    // The interview asks one question at a time: hello, the name, the focus
+    // pillar, then goals that can be answered, skipped one by one, or all
+    // skipped up to the username.
+    const onStep = (step: number) =>
+      waitFor(element(by.id(`onboarding-step-${step}`))).toExist().withTimeout(LONG);
+    await onStep(1);
+    await tapInScroll('onboarding-continue', 'onboarding-scroll');
+    await onStep(2);
     await revealInScroll('onboarding-first-name', 'onboarding-scroll');
     await element(by.id('onboarding-first-name')).replaceText(FIRST_NAME);
+    await tapInScroll('onboarding-continue', 'onboarding-scroll');
+    await onStep(3);
+    await tapInScroll(`interview-focus-${FOCUS}`, 'onboarding-scroll');
+    await tapInScroll('onboarding-continue', 'onboarding-scroll');
+    await onStep(4);
+    await tapInScroll('onboarding-continue', 'onboarding-scroll');
+    await onStep(5);
+    await tapInScroll('onboarding-skip', 'onboarding-scroll');
+    await onStep(6);
+    await tapInScroll('onboarding-skip-rest', 'onboarding-scroll');
     await revealInScroll('onboarding-username', 'onboarding-scroll');
     await element(by.id('onboarding-username')).replaceText(USERNAME);
     // The last Continue saves the profile. If the first tap does not take
-    // (keyboard, focus), tap again while still on step 7, and log what the
+    // (keyboard, focus), tap again while still on the last step, and log what the
     // screen says so a failure explains itself.
     let reachedAvatar = false;
     for (let attempt = 0; attempt < 3 && !reachedAvatar; attempt += 1) {
@@ -191,6 +205,8 @@ describe('New user journey', () => {
     const profile = await readProfile(client);
     jestExpect(profile.onboarding_completed).toBe(true);
     jestExpect(profile.username).toBe(USERNAME);
+    const goals = await client.from('user_goals').select('focus_pillar').single();
+    jestExpect(goals.data?.focus_pillar).toBe(FOCUS);
   });
 
   it('3. creates a custom avatar and saves it', async () => {
@@ -241,7 +257,9 @@ describe('New user journey', () => {
   });
 
   it('4. completes a quest on the Today screen', async () => {
-    // Note the XP before, from the progress strip under the quests.
+    // Note the XP before, from the XP card under the quests. It only exists
+    // once the real number has loaded.
+    await waitFor(element(by.id('today-total-xp'))).toExist().withTimeout(LONG);
     await waitFor(element(by.id('today-total-xp')))
       .toBeVisible()
       .whileElement(by.id('today-scroll'))
@@ -250,7 +268,10 @@ describe('New user journey', () => {
 
     await element(by.id('today-scroll')).scrollTo('top');
     await waitFor(element(by.id('quest-complete')).atIndex(0)).toExist().withTimeout(LONG);
-    await tapInScroll('quest-complete', 'today-scroll');
+    // Visible can still mean under the floating dock: lift it clear first.
+    await revealInScroll('quest-complete', 'today-scroll');
+    await element(by.id('today-scroll')).scroll(120, 'down');
+    await element(by.id('quest-complete')).atIndex(0).tap();
   });
 
   it('5. shows more XP than before', async () => {

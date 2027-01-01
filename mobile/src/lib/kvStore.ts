@@ -12,6 +12,7 @@ export interface KvStore {
   getString(key: string): string | undefined;
   set(key: string, value: string): void;
   delete(key: string): void;
+  keys(): string[];
 }
 
 function memoryStore(): KvStore {
@@ -24,6 +25,7 @@ function memoryStore(): KvStore {
     delete: (k) => {
       map.delete(k);
     },
+    keys: () => [...map.keys()],
   };
 }
 
@@ -34,6 +36,7 @@ function webStore(): KvStore {
     getString: (k) => ls.getItem(k) ?? undefined,
     set: (k, v) => ls.setItem(k, v),
     delete: (k) => ls.removeItem(k),
+    keys: () => Object.keys(ls),
   };
 }
 
@@ -44,6 +47,7 @@ function nativeStore(): KvStore {
       getString: (k) => mmkv.getString(k),
       set: (k, v) => mmkv.set(k, v),
       delete: (k) => mmkv.delete(k),
+      keys: () => mmkv.getAllKeys(),
     };
   } catch {
     // Expo Go or a dev build made before MMKV was added.

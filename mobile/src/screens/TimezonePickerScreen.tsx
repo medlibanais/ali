@@ -9,7 +9,7 @@ import { useToast } from '../components/Toast';
 import { supabase } from '../lib/supabase';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { fetchProfile } from '../store/slices/userSlice';
-import { borderWidth, colors, radius, spacing, themed } from '../theme/tokens';
+import { layout, borderWidth, colors, radius, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 // Curated IANA zones covering the inhabited world; the auto-detected zone
@@ -159,7 +159,7 @@ export function TimezonePickerScreen() {
 const styles = themed(() =>
   StyleSheet.create({
     searchWrap: {
-      paddingHorizontal: 24,
+      paddingHorizontal: layout.screen,
       paddingTop: spacing.lg,
       paddingBottom: spacing.md,
     },
@@ -181,7 +181,7 @@ const styles = themed(() =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 24,
+      paddingHorizontal: layout.screen,
       paddingVertical: spacing.lg,
       minHeight: 48,
     },

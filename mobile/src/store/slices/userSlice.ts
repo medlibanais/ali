@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { rememberOnboardingCompleted } from '../../lib/onboardingCache';
 import { supabase } from '../../lib/supabase';
 import { isLanguage, Language } from '../../i18n/languages';
+import type { Pillar } from '../../theme/tokens';
 
 // Shapes consumed by the screens (kept stable while the backend changed).
 export interface UserProfile {
@@ -42,6 +43,8 @@ export interface UserGoals {
   religion: string | null;
   prayer_frequency: string | null;
   spiritual_practice: string | null;
+  /** The pillar to work on first; null when the user has no preference. */
+  focus_pillar: Pillar | null;
 }
 
 export interface OnboardingPayload {

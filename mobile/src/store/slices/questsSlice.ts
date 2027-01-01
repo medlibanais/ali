@@ -21,7 +21,7 @@ import type {
   SkipQuestResponse,
   UndoQuestResponse,
 } from '../../api/types';
-import type { Pillar } from '../../theme/tokens';
+import { PILLARS, type Pillar } from '../../theme/tokens';
 import { logout, sessionExpired } from './authSlice';
 import { fetchGamification, type GamificationState } from './gamificationSlice';
 import type { SyncState } from './syncSlice';
@@ -87,15 +87,27 @@ export type CompleteQuestResult = CompleteQuestResponse & {
   offline: boolean;
 };
 
-/** Mean of the pillar scores that have quests, like recompute_daily_score. */
-function lifeScoreOf(state: QuestsState): number {
-  const pillars = new Set(state.quests.filter((q) => !q.skipped).map((q) => q.pillar));
-  if (pillars.size === 0) return state.dailyLifeScore;
+/**
+ * Scores from the quests on the device, with the same rule as
+ * recompute_daily_score on the server: a pillar is done / not skipped, the
+ * day is the mean of the pillars that still have a quest. Called on every
+ * local change, so the numbers never wait for the server or keep an undone
+ * quest.
+ */
+function rescore(state: QuestsState): void {
+  const scores: Partial<Record<Pillar, number>> = {};
   let sum = 0;
-  pillars.forEach((p) => {
-    sum += state.pillarScores[p] ?? 0;
-  });
-  return Math.round(sum / pillars.size);
+  let count = 0;
+  for (const pillar of PILLARS) {
+    const active = state.quests.filter((q) => q.pillar === pillar && !q.skipped);
+    if (active.length === 0) continue;
+    const exact = (100 * active.filter((q) => q.completed).length) / active.length;
+    scores[pillar] = Math.round(exact);
+    sum += exact;
+    count += 1;
+  }
+  state.pillarScores = scores;
+  state.dailyLifeScore = count === 0 ? 0 : Math.round(sum / count);
 }
 
 interface QuestRow {
@@ -423,6 +435,7 @@ const questsSlice = createSlice({
       if (quest) {
         quest.completed = true;
         quest.completed_at = new Date().toISOString();
+        rescore(state);
       }
       state.completingId = action.payload;
     },
@@ -435,6 +448,7 @@ const questsSlice = createSlice({
       if (quest) {
         quest.completed = action.payload.completed;
         if (!action.payload.completed) quest.completed_at = null;
+        rescore(state);
       }
       if (state.undo?.questId === action.payload.questId) state.undo = null;
     },
@@ -443,6 +457,7 @@ const questsSlice = createSlice({
       if (quest) {
         quest.completed = false;
         quest.completed_at = null;
+        rescore(state);
       }
       state.completingId = null;
     },
@@ -488,9 +503,6 @@ const questsSlice = createSlice({
       })
       .addCase(completeQuest.fulfilled, (state, action) => {
         state.completingId = null;
-        if (typeof action.payload.daily_score === 'number') {
-          state.dailyLifeScore = action.payload.daily_score;
-        }
         state.undo = {
           questId: action.payload.quest_id,
           xpAwarded: action.payload.xp_awarded,
@@ -501,25 +513,14 @@ const questsSlice = createSlice({
           xpAwarded: action.payload.xp_awarded,
           at: action.payload.completedAt,
         };
-        // Pillar scores shift as one pillar completes — refetch to stay exact.
-        const quest = state.quests.find(
-          (q) => q.quest_id === action.payload.quest_id,
-        );
-        if (quest) {
-          const remaining = state.quests.filter(
-            (q) => q.pillar === quest.pillar && !q.skipped,
-          );
-          const done = remaining.filter((q) => q.completed).length;
-          if (remaining.length > 0) {
-            state.pillarScores[quest.pillar] = Math.round(
-              (100 * done) / remaining.length,
-            );
-          }
+        // questCompletedLocally already scored it; this covers a quest list
+        // that was replaced while the request was on its way.
+        const quest = state.quests.find((q) => q.quest_id === action.payload.quest_id);
+        if (quest && !quest.completed) {
+          quest.completed = true;
+          quest.completed_at = new Date(action.payload.completedAt).toISOString();
         }
-        // Saved offline: the server has not scored the day yet.
-        if (action.payload.offline) {
-          state.dailyLifeScore = lifeScoreOf(state);
-        }
+        rescore(state);
       })
       .addCase(completeQuest.rejected, (state, action) => {
         state.completingId = null;
@@ -532,6 +533,7 @@ const questsSlice = createSlice({
         if (quest) {
           quest.completed = false;
           quest.completed_at = null;
+          rescore(state);
         }
         state.undo = null;
         state.lastCompleted = null;
@@ -546,6 +548,7 @@ const questsSlice = createSlice({
         );
         if (quest) {
           quest.skipped = true;
+          rescore(state);
         }
         state.skipsUsed = action.payload.skips_used;
       })

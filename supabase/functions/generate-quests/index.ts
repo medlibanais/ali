@@ -328,6 +328,14 @@ function weakestPillar(scores: Record<string, number>[]): string {
   return PILLARS.reduce((a, b) => (totals[a] <= totals[b] ? a : b));
 }
 
+/** One prompt line for the pillar the user chose to work on first. */
+function focusLine(pillar: unknown): string {
+  const known = PILLARS.find((p) => p === pillar);
+  return known
+    ? `- Focus pillar chosen by the user: ${known} (its 3 quests should be the most personal ones)\n`
+    : '';
+}
+
 function buildPrompt(
   goals: Record<string, unknown>,
   level: number,
@@ -348,7 +356,7 @@ USER CONTEXT:
 - Hobbies: ${hobbies}
 - Family: call parents ${goals.call_parents_frequency ?? 'weekly'}
 - Spirituality: ${goals.religion ?? 'general'}${goals.prayer_frequency ? `, ${goals.prayer_frequency}` : ''}${goals.spiritual_practice ? `, ${goals.spiritual_practice}` : ''}
-- Weakest pillar lately: ${weakest} (make its quests especially concrete and inviting)
+${focusLine(goals.focus_pillar)}- Weakest pillar lately: ${weakest} (make its quests especially concrete and inviting)
 - DO NOT repeat or rephrase these recent titles: ${recentTitles.slice(0, 25).join('; ') || 'none'}
 
 TASK: output ONE JSON object {"quests": [...]} with exactly ${QUEST_COUNT} quests, exactly 3 per pillar (${PILLARS.join(', ')}). Each quest:

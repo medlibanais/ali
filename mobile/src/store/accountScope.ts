@@ -17,6 +17,7 @@ import {
   type Reducer,
   type UnknownAction,
 } from '@reduxjs/toolkit';
+import { clearAllInterviews } from '../features/interview/interview';
 import { login, logout, restoreSession, sessionExpired } from './slices/authSlice';
 
 /** Slices that hold one account's data and are cleared between accounts. */
@@ -132,5 +133,9 @@ export const accountScopeMiddleware: Middleware<object, AuthLike> = (api) => (ne
     const began = startedIn.get(streamRequest);
     if (began !== undefined && began !== epoch) return action;
   }
-  return next(action);
+  const result = next(action);
+  // Unfinished interview answers (they can hold a religion) do not outlive
+  // the session. All of them: the store may not know whose session it was.
+  if (sessionExpired.match(a)) clearAllInterviews();
+  return result;
 };

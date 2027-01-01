@@ -10,8 +10,8 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, themed } from '../theme/tokens';
-import Ambient from './Ambient';
+import { colors, layout, themed } from '../theme/tokens';
+import HorizonBackground from './HorizonBackground';
 import { useTheme } from '../theme/useTheme';
 
 export interface ScreenProps {
@@ -77,7 +77,7 @@ export function Screen({
         barStyle={theme.dark ? 'light-content' : 'dark-content'}
         backgroundColor={colors.paper}
       />
-      <Ambient />
+      <HorizonBackground />
       {keyboardAvoiding ? (
         <KeyboardAvoidingView
           style={styles.flex}
@@ -110,7 +110,7 @@ const styles = themed(() =>
       alignSelf: 'center',
     },
     padded: {
-      paddingHorizontal: 24,
+      paddingHorizontal: layout.screen,
     },
   }),
 );

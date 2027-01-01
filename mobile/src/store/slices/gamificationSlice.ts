@@ -36,6 +36,10 @@ export interface GamificationState {
    * may have read the row before a completion committed, so it is dropped.
    */
   latestFetchId: string | null;
+  /** False until real numbers arrived: the zeros above mean "unknown". */
+  loaded: boolean;
+  /** Local date that serverXpToday belongs to, null while unknown. */
+  xpDate: string | null;
 }
 
 const initialState: GamificationState = {
@@ -56,6 +60,8 @@ const initialState: GamificationState = {
   pendingXp: 0,
   pendingXpToday: 0,
   latestFetchId: null,
+  loaded: false,
+  xpDate: null,
 };
 
 /**
@@ -119,6 +125,7 @@ export const fetchGamification = createAsyncThunk<
     level: number;
     total_xp: number;
     xp_today: number;
+    xp_date: string;
     current_streak: number;
     best_streak: number;
     achievements: Achievement[];
@@ -166,6 +173,7 @@ export const fetchGamification = createAsyncThunk<
       level: g?.level ?? 1,
       total_xp: g?.total_xp ?? 0,
       xp_today: xpToday,
+      xp_date: today,
       current_streak: g?.current_streak ?? 0,
       best_streak: g?.best_streak ?? 0,
       achievements,
@@ -279,6 +287,8 @@ const gamificationSlice = createSlice({
         state.serverLevel = d.level;
         state.serverTotalXp = d.total_xp;
         state.serverXpToday = d.xp_today;
+        state.xpDate = d.xp_date;
+        state.loaded = true;
         state.currentStreak = d.current_streak;
         state.bestStreak = d.best_streak;
         state.achievements = d.achievements;
@@ -294,6 +304,7 @@ const gamificationSlice = createSlice({
       // follows and brings XP today and badges.
       .addMatcher(isServerCompletion, (state, action) => {
         const d = action.payload;
+        state.loaded = true;
         state.serverTotalXp = d.total_xp;
         state.serverLevel = d.level;
         state.serverXpToday += Math.max(0, d.xp_awarded);
