@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useImperativeHandle, useRef } from 'react';
+import React, { createContext, useContext, useImperativeHandle } from 'react';
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import {
   KeyboardAvoidingView,
@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import Animated, {
   makeMutable,
+  useAnimatedRef,
   useAnimatedReaction,
   useReducedMotion,
   useSharedValue,
@@ -89,7 +90,9 @@ export function Screen({
   testID,
   scroller,
 }: ScreenProps) {
-  const scrollRef = useRef<Animated.ScrollView>(null);
+  // Has to be Reanimated's own ref: on Android scrollViewOffset calls its
+  // getTag(), and a plain useRef crashes every screen. The web does not.
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const reduceMotion = useReducedMotion();
   const theme = useTheme();
   // The tab bar floats over the content; keep the last items clear of it.
@@ -104,7 +107,7 @@ export function Screen({
       scrollBy: (distance) =>
         scrollRef.current?.scrollTo({ y: scrollY.value + distance, animated: !reduceMotion }),
     }),
-    [scrollY, reduceMotion],
+    [scrollRef, scrollY, reduceMotion],
   );
   useAnimatedReaction(
     () => scrollY.value,

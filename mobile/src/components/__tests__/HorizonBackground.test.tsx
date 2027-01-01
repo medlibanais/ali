@@ -42,6 +42,7 @@ jest.mock('react-native-reanimated', () => {
       mockReaction = react;
     },
     useAnimatedStyle: (style: () => object) => style(),
+    useAnimatedRef: () => ({ current: null }),
     useReducedMotion: () => mockReduceMotion,
     useSharedValue: (value: unknown) => useRef({ value }).current,
   };

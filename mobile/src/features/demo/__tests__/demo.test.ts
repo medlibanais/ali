@@ -22,7 +22,12 @@ jest.mock('@supabase/supabase-js', () => {
   const real = jest.requireActual('@supabase/supabase-js');
   return {
     ...real,
-    createClient: (_url: string, _key: string, options: object) => real.createClient('https://real.example', 'anon', options),
+    createClient: (_url: string, _key: string, options: object) =>
+      real.createClient('https://real.example', 'anon', {
+        ...options,
+        // Node 20, which CI runs, has no WebSocket of its own.
+        realtime: { transport: class {} },
+      }),
   };
 });
 
