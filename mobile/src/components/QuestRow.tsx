@@ -175,9 +175,13 @@ export function QuestRow({
             style={styles.metaText}
             numberOfLines={1}
           >
-            {showPillarLabel
-              ? `${PILLAR_LABELS[quest.pillar]} · ${DIFFICULTY_LABELS[quest.difficulty]}`
-              : DIFFICULTY_LABELS[quest.difficulty]}
+            {/* A slim row is narrow: with a time, the difficulty is left out. */}
+            {[
+              showPillarLabel && PILLAR_LABELS[quest.pillar],
+              !(slim && showPillarLabel && quest.time_estimate_minutes) && DIFFICULTY_LABELS[quest.difficulty],
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             {quest.time_estimate_minutes ? ` · ${t('questRow.minutes', { count: quest.time_estimate_minutes })}` : ''}
           </Txt>
           {quest.is_ai_generated ? (

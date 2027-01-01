@@ -93,7 +93,6 @@ function ShimmerBand({ clock, width }: { clock: SharedValue<number>; width: numb
   const animated = useAnimatedStyle(() => ({
     transform: [{ translateX: -band + clock.value * (width + band) }],
   }));
-  const shine = withAlpha(colors.ink, 0.12);
   // useId gives ':r1:'; colons break url(#id) on web.
   const gradientId = `skeleton-shine-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
@@ -104,9 +103,10 @@ function ShimmerBand({ clock, width }: { clock: SharedValue<number>; width: numb
       <Svg width={band} height="100%">
         <Defs>
           <LinearGradient id={gradientId} x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor={shine} stopOpacity={0} />
-            <Stop offset="0.5" stopColor={shine} stopOpacity={1} />
-            <Stop offset="1" stopColor={shine} stopOpacity={0} />
+            {/* On Android stopOpacity replaces the alpha of an rgba() color. */}
+            <Stop offset="0" stopColor={colors.ink} stopOpacity={0} />
+            <Stop offset="0.5" stopColor={colors.ink} stopOpacity={0.12} />
+            <Stop offset="1" stopColor={colors.ink} stopOpacity={0} />
           </LinearGradient>
         </Defs>
         <Rect x={0} y={0} width={band} height="100%" fill={`url(#${gradientId})`} />

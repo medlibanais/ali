@@ -9,7 +9,8 @@ import React, {
 } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { accentInk, borderWidth, colors, radius, spacing, themed } from '../theme/tokens';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { accentInk, borderWidth, colors, layout, radius, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import Txt from './Txt';
 
@@ -58,6 +59,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       intervalRef.current = null;
     }
   }, []);
+
+  const insets = useSafeAreaInsets();
 
   const hideToast = useCallback(() => {
     clearTimers();
@@ -115,7 +118,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={contextValue}>
       {children}
       {toast ? (
-        <View style={styles.wrap} pointerEvents="box-none">
+        // Above the floating dock, so a message never swallows a tap on a tab.
+        <View style={[styles.wrap, { bottom: layout.dockHeight + layout.dockBottom + insets.bottom + spacing.md }]} pointerEvents="box-none">
           <View style={styles.toast}>
             <Txt variant="body" color={colors.ink} style={styles.message}>
               {toast.message}
@@ -150,7 +154,6 @@ const styles = themed(() =>
       position: 'absolute',
       left: 0,
       right: 0,
-      bottom: spacing.xl,
       alignItems: 'center',
       paddingHorizontal: spacing.lg,
     },
@@ -170,7 +173,7 @@ const styles = themed(() =>
     },
     action: {
       marginStart: spacing.lg,
-      minHeight: 32,
+      minHeight: layout.touch,
       justifyContent: 'center',
     },
     pressed: {

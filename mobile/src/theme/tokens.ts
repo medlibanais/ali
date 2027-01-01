@@ -264,6 +264,8 @@ export function softSurface(level: 1 | 2 | 3 = 1) {
     borderWidth: isDarkPalette() ? borderWidth.hairline : 0,
     borderColor: isDarkPalette() ? glassColors().border : activeColors.line,
     ...softShadow(level),
+    // Android draws elevation as a grey box behind a see-through fill.
+    ...(isDarkPalette() ? { elevation: 0 } : null),
   };
 }
 
