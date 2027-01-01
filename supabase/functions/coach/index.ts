@@ -14,6 +14,8 @@
 //          (see streamReply below)
 //   { message, conversation_id?, turn_id? }       -> one JSON reply (older apps)
 //   { status: true }                              -> today's count + reset time
+//   { daily_line: 'en' | 'fr' | 'ar' }            -> today's line for the Today
+//       screen; at most one AI call per day (see dailyLine below)
 //   { turn_status: <turn id> }                    -> one turn's state, no AI call
 //   { stop_turn: <turn id> }                      -> the person tapped Stop
 //
@@ -30,7 +32,15 @@ import {
   isDeterministic,
   safetyResponse,
 } from '../_shared/intents.ts';
-import { type ChatTurn, hasGroqKey, streamGroq } from '../_shared/llm.ts';
+import { callGroq, type ChatTurn, hasGroqKey, streamGroq } from '../_shared/llm.ts';
+import {
+  careNeeded,
+  cleanLine,
+  isLineLang,
+  type LineLang,
+  linePillar,
+  lineTurns,
+} from '../_shared/dailyLine.ts';
 import { sseFrame } from '../_shared/coachStream.ts';
 import {
   type Provider,
@@ -69,6 +79,7 @@ const corsHeaders = {
 };
 
 const DAILY_LIMIT = 20;
+const URGENT_EXTRA = 30; // crisis and symptom messages past the limit
 const INPUT_MAX = INPUT_MAX_CHARS; // 500, see _shared/promptGuard.ts
 const HISTORY_TURNS = 10; // last 10 messages of this conversation
 const HISTORY_CHARS = 600; // per message, before the token budget applies
@@ -103,6 +114,7 @@ Deno.serve(async (req: Request) => {
     let requestedConversation: string | null = null;
     let wantsStream = false;
     let wantsStatus = false;
+    let lineLang: LineLang | null = null;
     let clientTurn: string | null = null;
     let explicitRetry = false;
     let turnStatusId: string | null = null;
@@ -112,6 +124,10 @@ Deno.serve(async (req: Request) => {
       message = typeof body?.message === 'string' ? body.message.trim() : '';
       wantsStream = body?.stream === true;
       wantsStatus = body?.status === true;
+      if (body?.daily_line != null) {
+        if (!isLineLang(body.daily_line)) return json({ error: 'invalid_language' }, 400);
+        lineLang = body.daily_line;
+      }
       explicitRetry = body?.retry === true;
       for (const key of ['turn_id', 'turn_status', 'stop_turn'] as const) {
         const v = body?.[key];
@@ -192,6 +208,10 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    if (lineLang) {
+      return json(await dailyLine(admin, user.id, lineLang, today, dayStart, dayEnd), 200);
+    }
+
     if (message.length === 0) return json({ error: 'empty_message' }, 400);
     if (message.length > INPUT_MAX) {
       return json({ error: 'message_too_long', max: INPUT_MAX }, 400);
@@ -255,12 +275,14 @@ Deno.serve(async (req: Request) => {
     // one under the same per-account lock as 0045, so parallel sends cannot
     // pass the daily limit, and a resend of the same turn id counts once.
     const turnId = clientTurn ?? crypto.randomUUID();
+    const urgent = intent === 'crisis' || intent === 'health_symptom';
     const { data: begun, error: beginError } = await admin.rpc('coach_begin_turn', {
       p_user: user.id,
       p_conversation: conversationId,
       p_turn: turnId,
       p_content: safeMessage,
-      p_limit: DAILY_LIMIT,
+      // Somebody in danger always gets the safety reply. It costs no AI call.
+      p_limit: urgent ? DAILY_LIMIT + URGENT_EXTRA : DAILY_LIMIT,
     });
     if (beginError || !begun) {
       if (beginError?.message?.includes('turn_conflict')) {
@@ -292,7 +314,9 @@ Deno.serve(async (req: Request) => {
     }
     const turn = reserved.turn;
     const userRow = reserved.turn.user_message;
-    const remainingToday = reserved.remaining_today;
+    const remainingToday = urgent
+      ? Math.max(0, reserved.remaining_today - URGENT_EXTRA)
+      : reserved.remaining_today;
 
     // ---- context for the LLM (and for the UI badge) ----
     const todayMs = Date.parse(`${today}T00:00:00Z`);
@@ -518,7 +542,7 @@ Deno.serve(async (req: Request) => {
     const turnArgs = {
       store,
       turn,
-      safetyReply: isDeterministic(intent) ? safetyResponse(intent) : null,
+      safetyReply: isDeterministic(intent) ? safetyResponse(intent, message) : null,
       provider: groqProvider(isDeterministic(intent) ? [] : buildTurns()),
       fallback: () => fallbackReply(ctx),
       explicitRetry,
@@ -575,6 +599,96 @@ Deno.serve(async (req: Request) => {
     );
   }
 });
+
+// ---- the line of the day ---------------------------------------------------
+
+type DailyLine =
+  | { kind: 'line'; pillar: string; line: string }
+  | { kind: 'crisis' | 'health_symptom' }
+  | { kind: 'none' };
+
+/**
+ * One sentence for Today. It is not a chat message and does not count as one,
+ * but it stops with the daily message limit, and the row claimed before the AI
+ * call (migration 0048) allows one call per person per day. 'none' is normal:
+ * the app then writes its own sentence.
+ */
+async function dailyLine(
+  admin: SupabaseClient,
+  userId: string,
+  lang: LineLang,
+  today: string,
+  dayStart: string,
+  dayEnd: string,
+): Promise<DailyLine> {
+  const none: DailyLine = { kind: 'none' };
+  const { data: sent, error: sentError } = await admin
+    .from('messages')
+    .select('content, created_at, conversations!inner(user_id)')
+    .eq('conversations.user_id', userId)
+    .eq('role', 'user')
+    // Care does not end at midnight: look back a full day.
+    .gte('created_at', new Date(Date.now() - DAY_MS).toISOString())
+    .lt('created_at', dayEnd);
+  // Without the messages we cannot rule out that the person needs care.
+  if (sentError) return none;
+  const messages = (sent ?? []) as { content: string; created_at: string }[];
+  const care = careNeeded(messages.map((m) => m.content));
+  if (care) return { kind: care };
+
+  const { data: saved, error: savedError } = await admin
+    .from('coach_daily_lines')
+    .select('pillar, lang, line')
+    .eq('user_id', userId)
+    .eq('line_date', today)
+    .maybeSingle();
+  if (savedError) return none;
+  if (saved) {
+    return saved.line && saved.lang === lang
+      ? { kind: 'line', pillar: saved.pillar, line: saved.line }
+      : none;
+  }
+  const sentToday = messages.filter((m) => Date.parse(m.created_at) >= Date.parse(dayStart)).length;
+  if (!hasGroqKey() || sentToday >= DAILY_LIMIT) return none;
+
+  const [goalsRes, questsRes] = await Promise.all([
+    admin.from('user_goals').select('focus_pillar').eq('user_id', userId).maybeSingle(),
+    admin
+      .from('quests')
+      .select('pillar, skipped, quest_completions(id, undone_at)')
+      .eq('user_id', userId)
+      .eq('assigned_date', today),
+  ]);
+  const quests = (questsRes.data ?? []) as {
+    pillar: Pillar;
+    skipped: boolean;
+    quest_completions: { undone_at: string | null }[] | null;
+  }[];
+  const pillar = linePillar(
+    quests.map((q) => ({
+      pillar: q.pillar,
+      skipped: q.skipped,
+      done: (q.quest_completions ?? []).some((c) => c.undone_at === null),
+    })),
+    goalsRes.data?.focus_pillar,
+  );
+  if (!pillar) return none;
+
+  // The primary key decides who calls the AI when two phones ask at once.
+  const day = { user_id: userId, line_date: today };
+  const { error: claimError } = await admin
+    .from('coach_daily_lines')
+    .insert({ ...day, pillar, lang });
+  if (claimError) return none;
+  const reply = await callGroq(lineTurns(pillar, lang), { maxTokens: 60, timeoutMs: 8000 });
+  const line = reply.ok ? cleanLine(reply.text) : null;
+  if (!line) {
+    console.warn('coach daily line not used', reply.ok ? 'filtered' : reply.error);
+    return none;
+  }
+  await admin.from('coach_daily_lines').update({ line }).match(day);
+  return { kind: 'line', pillar, line };
+}
 
 // ---- streaming reply -------------------------------------------------------
 
