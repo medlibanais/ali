@@ -53,6 +53,12 @@ export interface GlassColors {
   fill: string;
   border: string;
   sheen: string;
+  /** Fill of the one leading card on a screen. Falls back to `fill`. */
+  hero?: string;
+  /** Fill while a card is pressed. Falls back to `fill`. */
+  pressed?: string;
+  /** The near-black bubble of a tooltip. Falls back to the card color. */
+  tooltip?: string;
 }
 
 /** Hex colors, painted from the top of the screen to the bottom. */
@@ -106,9 +112,14 @@ export const THEMES: Record<ThemeId, AppTheme> = {
       flat: true,
       type: 'soft',
       glass: {
-        fill: 'rgba(255, 255, 255, 0.06)',
-        border: 'rgba(255, 255, 255, 0.10)',
-        sheen: 'rgba(255, 255, 255, 0.16)',
+        // Dark and see-through: the horizon stays visible behind a card, and
+        // white text keeps its contrast where the sky is brightest.
+        fill: 'rgba(14, 15, 28, 0.46)',
+        border: 'rgba(255, 255, 255, 0.13)',
+        sheen: 'rgba(255, 255, 255, 0.24)',
+        hero: 'rgba(14, 15, 28, 0.36)',
+        pressed: 'rgba(40, 42, 66, 0.56)',
+        tooltip: 'rgba(7, 8, 13, 0.94)',
       },
       horizon: {
         sky: '#2B2F73',

@@ -176,14 +176,19 @@ export function heatColor(value: number): string {
   return mix(steps[i], steps[i + 1], at - i);
 }
 
-/** The frosted panel of the active theme (full CSS colors, rgba allowed). */
-export function glassColors(): GlassColors {
-  if (activeColors.glass) return activeColors.glass;
+/** The glass of the active theme (full CSS colors, rgba allowed), every part
+ *  filled in, so components never need their own fallback. */
+export function glassColors(): Required<GlassColors> {
+  const own = activeColors.glass;
   const dark = isDarkPalette();
+  const fill = own?.fill ?? withAlpha(activeColors.card, dark ? 0.72 : 0.86);
   return {
-    fill: withAlpha(activeColors.card, dark ? 0.72 : 0.86),
-    border: dark ? activeColors.outline ?? activeColors.line : 'transparent',
-    sheen: withAlpha(dark ? activeColors.ink : activeColors.card, dark ? 0.07 : 0.5),
+    fill,
+    border: own?.border ?? (dark ? activeColors.outline ?? activeColors.line : 'transparent'),
+    sheen: own?.sheen ?? withAlpha(dark ? activeColors.ink : activeColors.card, dark ? 0.07 : 0.5),
+    hero: own?.hero ?? fill,
+    pressed: own?.pressed ?? withAlpha(activeColors.paperAlt, 0.9),
+    tooltip: own?.tooltip ?? activeColors.card,
   };
 }
 
