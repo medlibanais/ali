@@ -6,7 +6,7 @@
 
 import React, { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { PillarBalance } from '../../features/dashboard/series';
 import { playHaptic } from '../../lib/haptics';
@@ -59,6 +59,11 @@ export const BalanceMap = memo(function BalanceMap({ balance }: BalanceMapProps)
   useTheme();
   const { t } = useTranslation();
   const [selected, setSelected] = useState<Pillar | null>(null);
+  // The figure keeps its size (its zones are touch targets), so on narrow
+  // phones the rows give way: first their icon, then they move below.
+  const { width } = useWindowDimensions();
+  const compact = width < 385;
+  const stacked = width < 350;
   const of = (pillar: Pillar) => balance.find((b) => b.pillar === pillar);
   const fill = (pillar: Pillar) => {
     const value = of(pillar)?.value ?? null;
@@ -94,7 +99,7 @@ export const BalanceMap = memo(function BalanceMap({ balance }: BalanceMapProps)
 
   return (
     <View>
-      <View style={styles.row}>
+      <View style={[styles.row, stacked && styles.rowStacked]}>
         {/* The figure has no left or right meaning: it never mirrors. */}
         <View style={styles.figure}>
           <Svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
@@ -127,7 +132,7 @@ export const BalanceMap = memo(function BalanceMap({ balance }: BalanceMapProps)
             />
           ) : null}
         </View>
-        <View style={styles.list}>
+        <View style={stacked ? styles.listStacked : styles.list}>
           {ROWS.map((pillar) => {
             const value = of(pillar)?.value ?? null;
             return (
@@ -137,10 +142,10 @@ export const BalanceMap = memo(function BalanceMap({ balance }: BalanceMapProps)
                 accessibilityLabel={say(pillar)}
                 accessibilityState={{ selected: selected === pillar }}
                 onPress={() => toggle(pillar)}
-                style={[styles.item, selected === pillar && styles.itemOn]}
+                style={[styles.item, compact && !stacked && styles.itemCompact, selected === pillar && styles.itemOn]}
               >
                 <View style={[styles.dot, { backgroundColor: fill(pillar) }]} />
-                <PillarGlyph pillar={pillar} size={16} />
+                {compact && !stacked ? null : <PillarGlyph pillar={pillar} size={16} />}
                 <Txt variant="caption" color={colors.ink} numberOfLines={1} style={styles.name}>
                   {PILLAR_LABELS[pillar]}
                 </Txt>
@@ -189,6 +194,9 @@ const styles = themed(() =>
       paddingHorizontal: spacing.xs + 2,
       borderRadius: radius.sm,
     },
+    itemCompact: { paddingHorizontal: 2 },
+    rowStacked: { flexDirection: 'column' },
+    listStacked: { alignSelf: 'stretch' },
     itemOn: { backgroundColor: withAlpha(colors.ink, 0.08) },
     dot: { width: 8, height: 8, borderRadius: 4 },
     name: { flex: 1, minWidth: 0 },

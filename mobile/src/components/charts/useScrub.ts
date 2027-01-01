@@ -71,6 +71,8 @@ export function useScrub(
         pick(e);
       },
       onResponderMove: pick,
+      // It was a scroll, not a pick: put back what was open before.
+      onResponderTerminate: () => setSelected(before.current),
       onResponderRelease: (e: GestureResponderEvent) => {
         // Tapping the open point again closes its tooltip.
         if (before.current !== null && before.current === nearestIndex(xs, e.nativeEvent.locationX)) {

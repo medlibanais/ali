@@ -68,7 +68,7 @@ function DockItem({
         <View style={styles.icon}>
           <Icon color={focused ? colors.onAccent : colors.inkSoft} size={22} />
         </View>
-        <Animated.View style={[styles.shown, { width: labelWidth }, labelStyle]}>
+        <Animated.View style={[styles.shown, { width: labelWidth + spacing.xs }, labelStyle]}>
           <Txt variant="bodySemi" color={colors.onAccent} style={styles.label} numberOfLines={1}>
             {label}
           </Txt>
@@ -96,7 +96,7 @@ export function FloatingDock({ state, descriptors, navigation, insets, icons }: 
   // past the edges.
   const { width: screenWidth } = useWindowDimensions();
   const count = state.routes.length;
-  const room = screenWidth - 2 * spacing.sm - 2 * PAD - 2 - count * ITEM - (count - 1) * GAP;
+  const room = screenWidth - 2 * spacing.xs - 2 * PAD - 2 - count * ITEM - (count - 1) * GAP;
   const widthOf = (label: string) => Math.min(widths[label] ?? 0, Math.max(0, room));
   const activeLabel = labelOf(active.key, active.name);
   const offset = useSlide(PAD + state.index * (ITEM + GAP));
@@ -187,11 +187,12 @@ const styles = themed(() =>
     press: { flexDirection: 'row', alignItems: 'center', height: ITEM },
     icon: { width: ITEM, height: ITEM, alignItems: 'center', justifyContent: 'center' },
     label: { fontSize: 14, lineHeight: 20 },
-    shown: { paddingEnd: spacing.md },
+    // The icon has air around it, so the name can start a little earlier.
+    shown: { marginStart: -spacing.xs, paddingEnd: spacing.sm },
     // Clipped to nothing, so the long row never widens the page on web.
     clip: { position: 'absolute', width: 0, height: 0, overflow: 'hidden' },
     measure: { position: 'absolute', flexDirection: 'row', width: 1200, left: 0, top: 0 },
-    measured: { paddingEnd: spacing.lg },
+    measured: { paddingEnd: spacing.sm },
   }),
 );
 

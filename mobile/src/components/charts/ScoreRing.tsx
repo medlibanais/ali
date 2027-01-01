@@ -12,7 +12,7 @@ import { CountUp } from '../StatTile';
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const EASE = Easing.bezier(...EASE_STANDARD);
 
-export const ScoreRing = memo(function ScoreRing({ value, size = 108 }: { value: number; size?: number }) {
+export const ScoreRing = memo(function ScoreRing({ value, size = 100 }: { value: number; size?: number }) {
   useTheme();
   const clamped = Math.max(0, Math.min(100, Math.round(value)));
   const stroke = 8;

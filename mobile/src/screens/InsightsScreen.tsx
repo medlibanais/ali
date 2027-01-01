@@ -543,6 +543,7 @@ const styles = StyleSheet.create({
   },
   headlineRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     marginVertical: spacing.xs,
   },

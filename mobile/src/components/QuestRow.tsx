@@ -171,7 +171,7 @@ export function QuestRow({
         <Txt
           variant="bodySemi"
           color={block ? tileInk : quest.completed ? colors.inkSoft : colors.ink}
-          numberOfLines={1}
+          numberOfLines={2}
         >
           {quest.title}
         </Txt>
