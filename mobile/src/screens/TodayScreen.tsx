@@ -3,7 +3,7 @@
 //   - that quest's row (TodayQuestItem picks its own quest by id),
 //   - that pillar's bubble (LivePillarBubble in PillarOrbit),
 //   - the list container only if the order changes (rows inside are skipped),
-//   - the progress strip, whose numbers changed.
+//   - the headline and the dashboard cards, whose numbers changed.
 // The header, the orbit and its avatar are left alone, so the avatar keeps
 // floating without a hitch. All callbacks passed down are stable.
 
@@ -15,7 +15,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import i18n, { appLocale } from '../i18n';
+import { appLocale } from '../i18n';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
@@ -23,11 +23,13 @@ import { useFocusEffect, type CompositeScreenProps } from '@react-navigation/nat
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { readAvatarDoc } from '../avatar/types';
 import Button from '../components/Button';
+import { TodayBoard, TodayHeadline } from '../features/dashboard/TodayBoard';
 import { TodayPlan } from '../features/planning/TodayPlan';
 import { selectDailyPlan } from '../features/planning/selectors';
 import { VALID_OPTION_IDS } from '../avatar/options';
-import Backdrop from '../components/Backdrop';
+import { CardError } from '../components/CardStates';
 import EmptyState from '../components/EmptyState';
+import GlassCard from '../components/GlassCard';
 import { FadeInUp, PressableScale } from '../components/Motion';
 import { originVector, staggerDelay } from '../lib/motion';
 import PillarOrbit, { ORBIT_ANGLES } from '../components/PillarOrbit';
@@ -42,7 +44,6 @@ import type { Quest } from '../api/types';
 import XpBar from '../features/celebrations/XpBar';
 import { useUnreadCount } from '../features/notifications/api';
 import { markFirstScreenPainted } from '../lib/bootSplash';
-import { bestStreakLabel, streakLabel } from '../lib/format';
 import { playHaptic } from '../lib/haptics';
 import { localDateOf } from '../lib/offlineQueue';
 import { launchHero } from '../lib/hero';
@@ -51,9 +52,7 @@ import type { AppStackParamList, MainTabParamList } from '../navigation/types';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import {
   sameTodayList,
-  selectActiveCount,
   selectDayMood,
-  selectDoneCount,
   selectInitialLoading,
   selectQuestById,
   selectTodayList,
@@ -65,15 +64,12 @@ import {
   fetchDailyQuests,
   undoQuest,
 } from '../store/slices/questsSlice';
-import {
-  fetchGamification,
-  titleForLevel,
-} from '../store/slices/gamificationSlice';
+import { fetchGamification } from '../store/slices/gamificationSlice';
 import {
   colors,
-  fonts,
   PILLAR_LABELS,
   radius,
+  layout,
   softSurface,
   spacing,
   themed,
@@ -86,13 +82,6 @@ type Props = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, 'Today'>,
   NativeStackScreenProps<AppStackParamList>
 >;
-
-function greeting(firstName: string | null | undefined): string {
-  const hour = new Date().getHours();
-  const part =
-    hour < 12 ? i18n.t('today.goodMorning') : hour < 18 ? i18n.t('today.goodAfternoon') : i18n.t('today.goodEvening');
-  return firstName ? `${part}, ${firstName}.` : `${part}.`;
-}
 
 function dateLine(): string {
   return new Date().toLocaleDateString(appLocale(), {
@@ -111,17 +100,14 @@ const TodayHeader = memo(function TodayHeader({
 }) {
   const { t } = useTranslation();
   useTheme();
-  const firstName = useAppSelector((state) => state.user.profile?.first_name);
+  const streak = useAppSelector((state) => state.gamification.currentStreak);
   const unread = useUnreadCount();
   return (
     <FadeInUp style={styles.header}>
       <View style={styles.headerTop}>
         <View style={styles.headerTitle}>
-          <Txt variant="caption" color={colors.inkSoft}>
-            {dateLine()}
-          </Txt>
-          <Txt variant="title" style={styles.greeting}>
-            {greeting(firstName)}
+          <Txt variant="meta" numberOfLines={1}>
+            {`${dateLine()} · ${streak > 0 ? t('dashboard.streakMeta', { count: streak }) : t('dashboard.noStreak')}`}
           </Txt>
         </View>
         <PressableScale
@@ -137,6 +123,7 @@ const TodayHeader = memo(function TodayHeader({
           {unread > 0 ? <View style={styles.bellDot} /> : null}
         </PressableScale>
       </View>
+      <TodayHeadline />
       {/* XP particles fly into this bar when a quest is completed. */}
       <XpBar />
     </FadeInUp>
@@ -286,6 +273,8 @@ export const QuestSection = memo(function QuestSection({
     sameTodayList,
   );
   const hiddenCount = list.inScopeCount - list.ids.length;
+  const dispatch = useAppDispatch();
+  const failed = useAppSelector((state) => state.quests.error !== null && state.quests.quests.length === 0);
   // Origin awareness: a pillar's quests slide in from that pillar's side of
   // the orbit, one after another. Once the user has tapped a pillar the
   // rows start at once (Doherty threshold: under 400 ms to respond).
@@ -321,7 +310,9 @@ export const QuestSection = memo(function QuestSection({
         </Pressable>
       </View>
 
-      {list.inScopeCount === 0 && ordering?.focused && expandedPillar === null ? null : list.inScopeCount === 0 ? (
+      {list.inScopeCount === 0 && ordering?.focused && expandedPillar === null ? null : list.inScopeCount === 0 ? failed ? (
+        <CardError onRetry={() => void dispatch(fetchDailyQuests())} />
+      ) : (
         <EmptyState
           title={
             expandedPillar === null
@@ -379,79 +370,12 @@ export const QuestSection = memo(function QuestSection({
 });
 
 const GuidedQuestSection = memo(function GuidedQuestSection(props: React.ComponentProps<typeof QuestSection>) {
-  const { plan, ordered, focus, focused } = useAppSelector(selectDailyPlan);
-  const ordering = useMemo(() => plan || focus ? {
+  const { plan, ordered, focus, focused, focusPillar } = useAppSelector(selectDailyPlan);
+  const ordering = useMemo(() => plan || focus || focusPillar ? {
     ids: (focus ? focused : ordered).map((q) => q.quest_id),
     focused: Boolean(focus),
-  } : undefined, [plan, ordered, focus, focused]);
+  } : undefined, [plan, ordered, focus, focused, focusPillar]);
   return <QuestSection {...props} ordering={ordering} />;
-});
-
-const ProgressStrip = memo(function ProgressStrip({
-  onFreeze,
-}: {
-  onFreeze: () => void;
-}) {
-  const { t } = useTranslation();
-  useTheme();
-  const totalXp = useAppSelector((state) => state.gamification.totalXp);
-  const level = useAppSelector((state) => state.gamification.level);
-  const currentTitle = useAppSelector((state) => state.gamification.currentTitle);
-  const currentStreak = useAppSelector((state) => state.gamification.currentStreak);
-  const bestStreak = useAppSelector((state) => state.gamification.bestStreak);
-  const score = useAppSelector((state) => state.quests.dailyLifeScore);
-  const doneCount = useAppSelector(selectDoneCount);
-  const activeCount = useAppSelector(selectActiveCount);
-
-  return (
-    <>
-      {/* Progress comes after today's to-dos: act first, then reflect. */}
-      <Txt variant="label" style={styles.progressLabel}>
-        {t('today.yourProgress')}
-      </Txt>
-      <FadeInUp delay={320} style={styles.strip}>
-        <View style={[styles.stripCell, styles.stripFirst]}>
-          <Txt variant="caption" color={colors.inkSoft} numberOfLines={1}>
-            {currentTitle ?? titleForLevel(level)}
-          </Txt>
-          <Txt testID="today-total-xp" variant="bodySemi" style={styles.stripValue} numberOfLines={1}>
-            {t('common.xp', { count: totalXp, formatted: totalXp.toLocaleString(appLocale()) })}
-          </Txt>
-        </View>
-        <View style={styles.stripDivider} />
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel={
-            currentStreak > 0
-              ? t('today.tapToUseA', { streak: streakLabel(currentStreak) })
-              : streakLabel(currentStreak)
-          }
-          disabled={currentStreak === 0}
-          onPress={onFreeze}
-          style={styles.stripCell}
-        >
-          <Txt variant="caption" color={colors.inkSoft} numberOfLines={1}>
-            {t('today.streak')}
-          </Txt>
-          <Txt variant="bodySemi" style={styles.stripValue} numberOfLines={1}>
-            {currentStreak > 0 ? streakLabel(currentStreak) : bestStreakLabel(bestStreak)}
-          </Txt>
-        </PressableScale>
-        <View style={styles.stripDivider} />
-        <View style={styles.stripCell}>
-          <Txt variant="caption" color={colors.inkSoft} numberOfLines={1}>
-            {t('today.lifeScore')}
-          </Txt>
-          <Txt variant="bodySemi" style={styles.stripValue} numberOfLines={1}>
-            {`${Math.round(score)}`}
-          </Txt>
-          <Txt variant="caption" color={colors.inkFaint} numberOfLines={1}>
-            {t('today.ofDone', { doneCount, activeCount })}
-          </Txt>
-        </View>
-      </FadeInUp>
-    </>
-  );
 });
 
 const QuestsError = memo(function QuestsError() {
@@ -624,30 +548,24 @@ export function TodayScreen({ navigation, route }: Props) {
         <TodaySkeleton />
       ) : (
         <>
-          <Backdrop
-            blobs={[
-              { x: 0.05, y: 160, r: 220, color: colors.pillar.health },
-              { x: 0.95, y: 260, r: 230, color: colors.pillar.spirituality },
-              { x: 0.35, y: 560, r: 240, color: colors.pillar.work },
-              { x: 0.9, y: 620, r: 180, color: colors.pillar.family },
-            ]}
-          />
           <TodayHeader onBellPress={openNotifications} />
-          <TodayPlan onOpen={openQuest} />
           <TodayOrbit
             expandedPillar={expandedPillar}
             onPillarPress={togglePillar}
             onAvatarPress={openProfile}
             onCreateFuture={openFutureEditor}
           />
-          <GuidedQuestSection
-            expandedPillar={expandedPillar}
-            onClearPillar={clearPillar}
-            onSeeAll={openAllQuests}
-            onOpen={openQuest}
-            onComplete={handleComplete}
-          />
-          <ProgressStrip onFreeze={confirmFreeze} />
+          <GlassCard style={styles.questCard}>
+            <GuidedQuestSection
+              expandedPillar={expandedPillar}
+              onClearPillar={clearPillar}
+              onSeeAll={openAllQuests}
+              onOpen={openQuest}
+              onComplete={handleComplete}
+            />
+          </GlassCard>
+          <TodayPlan onOpen={openQuest} />
+          <TodayBoard onFreeze={confirmFreeze} />
           <QuestsError />
           <Txt
             variant="caption"
@@ -675,6 +593,7 @@ const styles = themed(() =>
   headerTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: spacing.xs,
   },
   headerTitle: {
     flex: 1,
@@ -698,50 +617,20 @@ const styles = themed(() =>
     borderWidth: 1.5,
     borderColor: colors.card,
   },
-  greeting: {
-    marginTop: 2,
-  },
   // The orbit is wider than the padded column; let it use the full width.
   orbitWrap: {
     marginTop: spacing.xl,
-    marginHorizontal: -spacing.xl,
+    marginHorizontal: -layout.screen,
     alignItems: 'center',
   },
-  // Score strip: one soft card, three cells (Figma "score strip").
-  strip: {
-    flexDirection: 'row',
-    marginTop: spacing.sm,
-    borderRadius: radius.lg,
-    paddingVertical: spacing.lg,
-    paddingHorizontal: spacing.sm,
-    ...softSurface(2),
-  },
-  progressLabel: {
+  questCard: {
     marginTop: spacing.xl,
-    marginStart: spacing.xs,
-  },
-  stripCell: {
-    flex: 1,
-    paddingHorizontal: spacing.sm + 2,
-    justifyContent: 'center',
-  },
-  stripFirst: {
-    flex: 1.25,
-  },
-  stripValue: {
-    fontFamily: fonts.heavy,
-    fontSize: 17,
-    lineHeight: 22,
-    marginTop: 2,
-  },
-  stripDivider: {
-    width: 1,
-    marginVertical: spacing.xs,
-    backgroundColor: colors.line,
+    marginBottom: layout.gap,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.xs,
   },
   questHeader: {
-    marginTop: spacing.xl + 4,
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
