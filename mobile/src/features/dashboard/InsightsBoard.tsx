@@ -19,7 +19,6 @@ import { appLocale } from '../../i18n';
 import { staggerDelay } from '../../lib/motion';
 import type { AppStackParamList } from '../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
-import { selectInitialLoading } from '../../store/selectors/today';
 import { fetchDailyQuests } from '../../store/slices/questsSlice';
 import { borderWidth, colors, layout, PILLAR_LABELS, spacing, withAlpha } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
@@ -27,9 +26,10 @@ import { selectDailyPlan } from '../planning/selectors';
 import ChartCard, { dayMonth, dayTitle } from './ChartCard';
 import { monthHeadline } from './headline';
 import { lastDays, pillarBalance, scored, weekTotals } from './series';
-import { useFocusPillar, useHeadlineText, type DashboardSeries } from './useDashboard';
+import { useFocusPillar, useHeadlineText, useQuestsStatus, type DashboardSeries } from './useDashboard';
 
-const DAYS = 28;
+/** The window of this board; the month on Insights uses it too. */
+export const BOARD_DAYS = 28;
 const WEEKS = 8;
 const NEXT = 3;
 
@@ -37,22 +37,22 @@ const NextUpCard = memo(function NextUpCard() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
-  const { date, focused } = useAppSelector(selectDailyPlan);
-  const loading = useAppSelector(selectInitialLoading);
-  const failed = useAppSelector((state) => state.quests.error !== null && state.quests.date === null);
+  const { focused, ordered } = useAppSelector(selectDailyPlan);
+  const status = useQuestsStatus();
   const total = useAppSelector((state) => state.quests.quests.length);
-  const next = focused.slice(0, NEXT);
+  // A finished focus list does not mean the day is done: show what is left.
+  const next = (focused.length > 0 ? focused : ordered).slice(0, NEXT);
   return (
     <GlassCard testID="insights-next-up">
       <Txt variant="meta" accessibilityRole="header" style={styles.label}>
         {t('dashboard.nextUp')}
       </Txt>
-      {loading ? (
+      {status === 'loading' ? (
         <ListCardSkeleton />
-      ) : failed ? (
+      ) : status === 'error' ? (
         <CardError onRetry={() => void dispatch(fetchDailyQuests())} />
       ) : next.length === 0 ? (
-        <CardEmpty text={t(date && total > 0 ? 'dashboard.nextUpDone' : 'dashboard.nextUpEmpty')} />
+        <CardEmpty text={t(total > 0 ? 'dashboard.nextUpDone' : 'dashboard.nextUpEmpty')} />
       ) : (
         next.map((quest, i) => (
           <PressableScale
@@ -85,11 +85,13 @@ export const InsightsBoard = memo(function InsightsBoard({ series }: { series: D
   const { t, i18n } = useTranslation();
   const { rows, today, status, retry } = series;
   const focus = useFocusPillar();
-  const points = useMemo(() => lastDays(rows, today, DAYS), [rows, today]);
+  const points = useMemo(() => lastDays(rows, today, BOARD_DAYS), [rows, today]);
   const balance = useMemo(() => pillarBalance(points), [points]);
   const headline = useHeadlineText(useMemo(() => monthHeadline(balance, focus), [balance, focus]));
   const known = points.filter(scored);
-  const average = known.length > 0 ? Math.round(known.reduce((sum, p) => sum + (p.day?.overall ?? 0), 0) / known.length) : null;
+  // Quests alone draw nothing: the charts start with the first finished one.
+  const started = points.some((p) => (p.day?.completed ?? 0) > 0);
+  const average = started && known.length > 0 ? Math.round(known.reduce((sum, p) => sum + (p.day?.overall ?? 0), 0) / known.length) : null;
   const weeks = useMemo(() => weekTotals(rows, today, WEEKS), [rows, today]);
   // Dates follow the app language.
   /* eslint-disable react-hooks/exhaustive-deps */
@@ -102,7 +104,7 @@ export const InsightsBoard = memo(function InsightsBoard({ series }: { series: D
     [weeks, i18n.language],
   );
   /* eslint-enable react-hooks/exhaustive-deps */
-  const empty = known.length === 0 ? t('dashboard.chartEmpty') : null;
+  const empty = started ? null : t('dashboard.chartEmpty');
 
   return (
     <View style={styles.board}>

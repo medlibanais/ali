@@ -52,7 +52,8 @@ export const dayTitle = (iso: string): string =>
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md, marginBottom: spacing.md },
-  titles: { flex: 1, minWidth: 0, gap: 2 },
+  // Each line hugs its text, so one that starts with a digit stays on the start side in Arabic.
+  titles: { flex: 1, minWidth: 0, gap: 2, alignItems: 'flex-start' },
 });
 
 export default ChartCard;

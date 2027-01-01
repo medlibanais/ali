@@ -257,7 +257,9 @@ describe('New user journey', () => {
   });
 
   it('4. completes a quest on the Today screen', async () => {
-    // Note the XP before, from the progress strip under the quests.
+    // Note the XP before, from the XP card under the quests. It only exists
+    // once the real number has loaded.
+    await waitFor(element(by.id('today-total-xp'))).toExist().withTimeout(LONG);
     await waitFor(element(by.id('today-total-xp')))
       .toBeVisible()
       .whileElement(by.id('today-scroll'))

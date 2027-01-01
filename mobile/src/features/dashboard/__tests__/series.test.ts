@@ -18,6 +18,10 @@ describe('withLiveDay', () => {
     expect(out).toHaveLength(2);
     expect(out[1]).toMatchObject({ date: '2026-03-10', overall: 80, health: 100, family: 0, xp: 70, skipped: 1 });
   });
+  it('puts every live pillar in its own column', () => {
+    const pillars = { health: 1, family: 2, work: 3, fun: 4, spirituality: 5 };
+    expect(withLiveDay(rows, live({ pillars }), '2026-03-10')[1]).toMatchObject(pillars);
+  });
   it('keeps the saved XP while the live XP is unknown', () => {
     expect(withLiveDay(rows, live({ xp: null }), '2026-03-10')[1].xp).toBe(20);
   });

@@ -15,15 +15,13 @@ import Txt, { type TxtVariant } from './Txt';
 /** 0 to `value` in DURATION.max, once per mount. */
 export function useCountUp(value: number): number {
   const reduceMotion = useReducedMotion();
-  const played = useRef(reduceMotion || value === 0);
-  const [shown, setShown] = useState(played.current ? value : 0);
+  const played = useRef(false);
+  const [shown, setShown] = useState(reduceMotion ? value : 0);
   useEffect(() => {
-    if (played.current) {
-      // Nothing to count yet (still 0): the first real number may animate.
-      if (value === 0 || shown !== 0 || reduceMotion) {
-        setShown(value);
-        return undefined;
-      }
+    // A 0 does not use up the one animation: the first real number gets it.
+    if (played.current || reduceMotion || value === 0) {
+      setShown(value);
+      return undefined;
     }
     played.current = true;
     const start = Date.now();
@@ -35,8 +33,6 @@ export function useCountUp(value: number): number {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-    // `shown` is read once per new value, not followed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, reduceMotion]);
   return shown;
 }
@@ -83,6 +79,9 @@ export const StatTile = memo(function StatTile({
   testID,
 }: StatTileProps) {
   useTheme();
+  // Counted here, not in a child: the tile changes its wrapper when it becomes
+  // pressable, which would remount the child and play the count again.
+  const shown = useCountUp(Math.round(value ?? 0));
   const body = (
     <GlassCard style={styles.fill}>
       <Txt variant="meta" numberOfLines={1}>
@@ -90,7 +89,9 @@ export const StatTile = memo(function StatTile({
       </Txt>
       {value !== undefined ? (
         <View style={styles.numberRow}>
-          <CountUp value={value} />
+          <Txt variant="stat" numberOfLines={1}>
+            {shown.toLocaleString(appLocale())}
+          </Txt>
           {unit ? (
             <Txt variant="caption" style={styles.unit} numberOfLines={1}>
               {unit}

@@ -15,7 +15,7 @@ import Screen from '../components/Screen';
 import SegmentedControl from '../components/SegmentedControl';
 import Skeleton from '../components/Skeleton';
 import { InsightsBoardSkeleton } from '../components/CardStates';
-import InsightsBoard from '../features/dashboard/InsightsBoard';
+import InsightsBoard, { BOARD_DAYS } from '../features/dashboard/InsightsBoard';
 import { useDashboardSeries } from '../features/dashboard/useDashboard';
 import Txt from '../components/Txt';
 import TimeOfDayHistogram from '../components/charts/TimeOfDayHistogram';
@@ -383,7 +383,7 @@ export function InsightsScreen() {
   const aiInsights = useAiInsights(userId);
 
   const { current, previous } = useMemo(() => {
-    const len = period === 'week' ? 7 : 30;
+    const len = period === 'week' ? 7 : BOARD_DAYS;
     const cutoff = addDays(today, 1 - len);
     const previousStart = addDays(today, 1 - 2 * len);
     return {

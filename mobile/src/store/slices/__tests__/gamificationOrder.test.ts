@@ -9,6 +9,7 @@ const row = (total_xp: number) => ({
   level: 1,
   total_xp,
   xp_today: total_xp,
+  xp_date: '2026-03-10',
   current_streak: 1,
   best_streak: 1,
   achievements: [],
@@ -46,6 +47,16 @@ describe('gamification XP ordering', () => {
     s = reducer(s, completion(15));
     expect(s.totalXp).toBe(15);
     expect(s.xpToday).toBe(15);
+  });
+
+  it('knows nothing until a read succeeds, and which day its XP is from', () => {
+    s = reducer(s, start('mount'));
+    expect(s).toMatchObject({ loaded: false, xpDate: null });
+    s = reducer(s, fetchGamification.rejected(new Error('down'), 'mount', undefined));
+    expect(s).toMatchObject({ loaded: false, xpDate: null });
+    s = reducer(s, start('retry'));
+    s = reducer(s, answer('retry', 15));
+    expect(s).toMatchObject({ loaded: true, xpDate: '2026-03-10', xpToday: 15 });
   });
 
   it('drops an older read that answers after a newer one', () => {

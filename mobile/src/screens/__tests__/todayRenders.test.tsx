@@ -99,8 +99,9 @@ function setup(expandedPillar: Quest['pillar'] | null) {
     fetchDailyQuests.fulfilled(
       {
         date: '2026-11-14',
-        daily_life_score: 40,
-        pillars: { health: 40, family: 40, work: 40, fun: 40, spirituality: 40 },
+        // Nothing is done yet, so every score is 0.
+        daily_life_score: 0,
+        pillars: { health: 0, family: 0, work: 0, fun: 0, spirituality: 0 },
         quests: [
           quest('h1', 'health', 1),
           quest('h2', 'health', 2),
@@ -152,7 +153,7 @@ function complete(store: ReturnType<typeof setup>, q: Quest) {
           total_xp: 10,
           level: 3,
           level_up: false,
-          daily_score: 45,
+          daily_score: 13,
           current_streak: 1,
           best_streak: 1,
           new_badges: [],
@@ -177,9 +178,10 @@ describe('Today re-renders when a quest is completed', () => {
 
   it('speeds the breathing from the new score without re-rendering the avatar', () => {
     const store = setup('work');
-    expect(avatarScore?.value).toBe(40);
+    expect(avatarScore?.value).toBe(0);
     complete(store, quest('w1', 'work', 1));
-    expect(avatarScore?.value).toBe(45);
+    // Work is at 50; the mean of the four pillars that have quests is 12.5.
+    expect(avatarScore?.value).toBe(13);
     expect(avatarRenders).toBe(0);
   });
 

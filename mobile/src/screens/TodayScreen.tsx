@@ -17,13 +17,14 @@ import React, {
 } from 'react';
 import { appLocale } from '../i18n';
 import { useTranslation } from 'react-i18next';
-import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { AppState, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { useFocusEffect, type CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { readAvatarDoc } from '../avatar/types';
 import Button from '../components/Button';
 import { TodayBoard, TodayHeadline } from '../features/dashboard/TodayBoard';
+import { useProgressStatus, useQuestsStatus } from '../features/dashboard/useDashboard';
 import { TodayPlan } from '../features/planning/TodayPlan';
 import { selectDailyPlan } from '../features/planning/selectors';
 import { VALID_OPTION_IDS } from '../avatar/options';
@@ -91,6 +92,19 @@ function dateLine(): string {
   });
 }
 
+/** Reloads everything Today shows. Retries use it too, so no part stays behind. */
+function useLoadToday(): (silent: boolean) => void {
+  const dispatch = useAppDispatch();
+  return useCallback(
+    (silent: boolean) => {
+      dispatch(fetchProfile());
+      dispatch(fetchDailyQuests({ silent }));
+      dispatch(fetchGamification());
+    },
+    [dispatch],
+  );
+}
+
 // ------------------------------------------------------------ sections
 
 const TodayHeader = memo(function TodayHeader({
@@ -101,13 +115,15 @@ const TodayHeader = memo(function TodayHeader({
   const { t } = useTranslation();
   useTheme();
   const streak = useAppSelector((state) => state.gamification.currentStreak);
+  const progress = useProgressStatus();
+  const streakText = streak > 0 ? t('dashboard.streakMeta', { count: streak }) : t('dashboard.noStreak');
   const unread = useUnreadCount();
   return (
     <FadeInUp style={styles.header}>
       <View style={styles.headerTop}>
         <View style={styles.headerTitle}>
           <Txt variant="meta" numberOfLines={1}>
-            {`${dateLine()} · ${streak > 0 ? t('dashboard.streakMeta', { count: streak }) : t('dashboard.noStreak')}`}
+            {progress === 'ready' ? `${dateLine()} · ${streakText}` : dateLine()}
           </Txt>
         </View>
         <PressableScale
@@ -150,7 +166,8 @@ const TodayOrbit = memo(function TodayOrbit({
     if (p?.avatar_mode === 'photo') return p.photo_url ?? p.avatar_url ?? null;
     return null;
   });
-  const level = useAppSelector((state) => state.gamification.level);
+  // No badge until the real level is known.
+  const level = useAppSelector((state) => (state.gamification.loaded ? state.gamification.level : undefined));
   const mood = useAppSelector(selectDayMood);
   const { t } = useTranslation();
   const [showFuture, setShowFuture] = useState(false);
@@ -257,6 +274,7 @@ export const QuestSection = memo(function QuestSection({
   onOpen,
   onComplete,
   ordering,
+  loadFailed = false,
 }: {
   expandedPillar: PillarId | null;
   onClearPillar: () => void;
@@ -264,6 +282,8 @@ export const QuestSection = memo(function QuestSection({
   onOpen: (quest: Quest) => void;
   onComplete: (quest: Quest) => void;
   ordering?: { ids: string[]; focused: boolean };
+  /** Today's list could not be loaded; the rows, if any, are from another day. */
+  loadFailed?: boolean;
 }) {
   const { t } = useTranslation();
   useTheme();
@@ -273,7 +293,7 @@ export const QuestSection = memo(function QuestSection({
     sameTodayList,
   );
   const hiddenCount = list.inScopeCount - list.ids.length;
-  const dispatch = useAppDispatch();
+  const load = useLoadToday();
   const failed = useAppSelector((state) => state.quests.error !== null && state.quests.quests.length === 0);
   // Origin awareness: a pillar's quests slide in from that pillar's side of
   // the orbit, one after another. Once the user has tapped a pillar the
@@ -310,8 +330,9 @@ export const QuestSection = memo(function QuestSection({
         </Pressable>
       </View>
 
-      {list.inScopeCount === 0 && ordering?.focused && expandedPillar === null ? null : list.inScopeCount === 0 ? failed ? (
-        <CardError onRetry={() => void dispatch(fetchDailyQuests())} />
+      {loadFailed ? <CardError onRetry={() => load(true)} /> : null}
+      {list.inScopeCount === 0 && (loadFailed || (ordering?.focused && expandedPillar === null)) ? null : list.inScopeCount === 0 ? failed ? (
+        <CardError onRetry={() => load(true)} />
       ) : (
         <EmptyState
           title={
@@ -375,7 +396,8 @@ const GuidedQuestSection = memo(function GuidedQuestSection(props: React.Compone
     ids: (focus ? focused : ordered).map((q) => q.quest_id),
     focused: Boolean(focus),
   } : undefined, [plan, ordered, focus, focused, focusPillar]);
-  return <QuestSection {...props} ordering={ordering} />;
+  const loadFailed = useQuestsStatus() === 'error';
+  return <QuestSection {...props} ordering={ordering} loadFailed={loadFailed} />;
 });
 
 const QuestsError = memo(function QuestsError() {
@@ -402,14 +424,10 @@ export function TodayScreen({ navigation, route }: Props) {
   const questDate = useAppSelector((state) => state.quests.date);
   const dayFocus = useAppSelector((state) => state.planning.data.focus);
 
-  const load = useCallback(
-    (silent: boolean) => {
-      dispatch(fetchProfile());
-      dispatch(fetchDailyQuests({ silent }));
-      dispatch(fetchGamification());
-    },
-    [dispatch],
-  );
+  const load = useLoadToday();
+  // A new day remounts the header and the board: they are memoized and would
+  // keep showing the old date.
+  const day = localDateOf(new Date());
 
   useEffect(() => {
     // Offline completions sync in the background (OfflineBanner).
@@ -417,8 +435,16 @@ export function TodayScreen({ navigation, route }: Props) {
   }, [load]);
 
   useFocusEffect(useCallback(() => {
-    if (questDate && questDate !== localDateOf(new Date())) void dispatch(fetchDailyQuests({ silent: true }));
-  }, [dispatch, questDate]));
+    const reloadOnNewDay = () => {
+      if (questDate && questDate !== localDateOf(new Date())) load(true);
+    };
+    reloadOnNewDay();
+    // Reopening the app after midnight does not focus the screen again.
+    const sub = AppState.addEventListener('change', (status) => {
+      if (status === 'active') reloadOnNewDay();
+    });
+    return () => sub.remove();
+  }, [load, questDate]));
 
   useEffect(() => {
     if (dayFocus?.date === questDate) setExpandedPillar(null);
@@ -548,7 +574,7 @@ export function TodayScreen({ navigation, route }: Props) {
         <TodaySkeleton />
       ) : (
         <>
-          <TodayHeader onBellPress={openNotifications} />
+          <TodayHeader key={`header-${day}`} onBellPress={openNotifications} />
           <TodayOrbit
             expandedPillar={expandedPillar}
             onPillarPress={togglePillar}
@@ -565,7 +591,7 @@ export function TodayScreen({ navigation, route }: Props) {
             />
           </GlassCard>
           <TodayPlan onOpen={openQuest} />
-          <TodayBoard onFreeze={confirmFreeze} />
+          <TodayBoard key={`board-${day}`} onFreeze={confirmFreeze} onRetry={onRefresh} />
           <QuestsError />
           <Txt
             variant="caption"
