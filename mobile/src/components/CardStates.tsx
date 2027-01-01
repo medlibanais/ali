@@ -46,19 +46,21 @@ export function StatRowSkeleton() {
 const AXIS = 20;
 
 /** Inside a chart card, in place of the chart: gridlines, a thin line or bars, and the axis labels. */
-export function ChartSkeleton({ height, bars = false }: { height: number; bars?: boolean }) {
+export function ChartSkeleton({ height, bars }: { height: number; /** How many bars; none draws a line. */ bars?: number }) {
   useTheme();
   const plot = height - AXIS;
   return (
     <View style={{ height }}>
       <View style={[styles.plot, { height: plot }]}>
-        {[0, 1, 2].map((i) => (
+        {(bars ? [2] : [0, 1, 2]).map((i) => (
           <View key={i} style={styles.grid} />
         ))}
         {bars ? (
           <View style={styles.bars}>
-            {[0.5, 0.75, 0.4, 0.9, 0.6, 0.8, 0.65].map((h, i) => (
-              <Skeleton key={i} height={Math.round(plot * h)} width={22} borderRadius={radius.xs} />
+            {[0.5, 0.75, 0.4, 0.9, 0.6, 0.8, 0.65, 0.7].slice(0, bars).map((h, i) => (
+              <View key={i} style={styles.bar}>
+                <Skeleton height={Math.round(plot * h)} borderRadius={4} />
+              </View>
             ))}
           </View>
         ) : (
@@ -77,10 +79,14 @@ export function ChartSkeleton({ height, bars = false }: { height: number; bars?:
 export function BalanceMapSkeleton() {
   return (
     <View style={styles.map}>
-      <View style={styles.figure}>
-        <SkeletonCircle size={42} />
-        <Skeleton width={72} height={100} borderRadius={radius.md} style={styles.part} />
-        <Skeleton width={62} height={130} borderRadius={radius.md} style={styles.part} />
+      <View style={styles.figures}>
+        {[0, 1].map((i) => (
+          <View key={i} style={styles.figure}>
+            <SkeletonCircle size={38} />
+            <Skeleton width={78} height={112} borderRadius={radius.md} style={styles.part} />
+            <Skeleton width={62} height={150} borderRadius={radius.md} style={styles.part} />
+          </View>
+        ))}
       </View>
       <View style={styles.list}>
         {[0, 1, 2, 3, 4].map((i) => (
@@ -118,7 +124,7 @@ export function InsightsBoardSkeleton() {
       </GlassCard>
       <GlassCard>
         <CardHeaderSkeleton />
-        <ChartSkeleton height={150} bars />
+        <ChartSkeleton height={176} bars={8} />
       </GlassCard>
     </SkeletonGroup>
   );
@@ -162,13 +168,15 @@ const styles = themed(() =>
       ...StyleSheet.absoluteFillObject,
       flexDirection: 'row',
       alignItems: 'flex-end',
-      justifyContent: 'space-between',
     },
+    // 84% of its slot, like the real bars.
+    bar: { flex: 1, paddingHorizontal: '1%' },
     axis: { height: AXIS, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-    map: { flexDirection: 'row', alignItems: 'center' },
-    figure: { width: 160, height: 320, alignItems: 'center', justifyContent: 'center' },
+    map: { gap: spacing.sm },
+    figures: { flexDirection: 'row', justifyContent: 'center', height: 334 },
+    figure: { width: 148, alignItems: 'center', justifyContent: 'center' },
     part: { marginTop: spacing.sm },
-    list: { flex: 1 },
+    list: { alignSelf: 'stretch' },
     line: { marginVertical: spacing.sm },
     board: { gap: layout.gap },
     state: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.lg, minHeight: 120 },

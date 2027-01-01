@@ -92,7 +92,7 @@ export function TodaySkeleton() {
       <View style={styles.boards}>
         <StatRowSkeleton />
         <GlassCard>
-          <ChartSkeleton height={150} bars />
+          <ChartSkeleton height={176} bars={7} />
         </GlassCard>
       </View>
     </SkeletonGroup>

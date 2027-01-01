@@ -56,6 +56,19 @@ export function addDays(iso: string, n: number): string {
   return fromUtc(toUtc(iso) + n * DAY_MS);
 }
 
+/** The hour (0 to 23) in an IANA timezone; without one, the device's hour. */
+export function hourInTimezone(timeZone: string | null | undefined, now: Date = new Date()): number {
+  if (timeZone)
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+      const hour = parts.find((p) => p.type === 'hour')?.value;
+      if (hour && /^\d+$/.test(hour)) return Number(hour) % 24;
+    } catch {
+      // Unknown timezone: the device's clock is the best guess.
+    }
+  return now.getHours();
+}
+
 /** Today's date in an IANA timezone; without one (or if Intl can't), the device's local date. */
 export function todayInTimezone(
   timeZone: string | null | undefined,

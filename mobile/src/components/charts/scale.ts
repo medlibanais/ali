@@ -23,6 +23,30 @@ export function niceMax(value: number): number {
   return step * power;
 }
 
+export interface ValueRange {
+  lo: number;
+  hi: number;
+  /** Bottom, middle and top of the axis. */
+  ticks: [number, number, number];
+}
+
+/**
+ * The part of 0..max that a line is drawn in: round numbers with some air
+ * around the values, never outside 0..max. At least a fifth of the scale, so
+ * a change of two points does not look like a cliff.
+ */
+export function niceRange(values: (number | null)[], max = 100): ValueRange {
+  const known = values.filter((v): v is number => v !== null).map((v) => Math.max(0, Math.min(max, v)));
+  const low = known.length > 0 ? Math.min(...known) : 0;
+  const high = known.length > 0 ? Math.max(...known) : max;
+  const from = (step: number) =>
+    Math.max(0, Math.min(max - 2 * step, Math.floor((low - step / 10) / step) * step));
+  const steps = [0.1, 0.2, 0.25, 0.5].map((share) => share * max);
+  const step = steps.find((s) => from(s) + 2 * s >= Math.min(max, high + s / 10)) ?? max / 2;
+  const lo = from(step);
+  return { lo, hi: lo + 2 * step, ticks: [lo, lo + step, lo + 2 * step] };
+}
+
 /** Splits a series at missing values: a gap is never drawn as a line. */
 export function segmentsOf(points: (Pt | null)[]): Pt[][] {
   const out: Pt[][] = [];
@@ -131,13 +155,87 @@ export function barLayout(
   });
 }
 
-/** Index of the position closest to `x`. -1 for an empty list. */
-export function nearestIndex(xs: number[], x: number): number {
+/** A faint hint across each gap: last known day to the next one. */
+export function gapPath(segments: Pt[][]): string {
+  return segments
+    .slice(1)
+    .map((next, i) => {
+      const a = segments[i][segments[i].length - 1];
+      return `M${f(a.x)},${f(a.y)} L${f(next[0].x)},${f(next[0].y)}`;
+    })
+    .join(' ');
+}
+
+export interface FadeStop {
+  /** 0..1 across the chart. */
+  offset: number;
+  opacity: number;
+}
+
+/** Stops of a left-to-right mask that lets the fill fade in and out at the
+ *  ends of every segment, over `feather` px. A shorter segment gets a weaker
+ *  fill, or it would stand there like a column of light. */
+export function fadeStops(segments: Pt[][], width: number, feather: number): FadeStop[] {
+  if (width <= 0) return [];
+  return segments
+    .filter((s) => s.length > 1)
+    .flatMap((s) => {
+      const start = s[0].x;
+      const end = s[s.length - 1].x;
+      const soft = Math.min(feather, (end - start) / 2);
+      const opacity = soft / feather;
+      return [
+        { offset: start / width, opacity: 0 },
+        { offset: (start + soft) / width, opacity },
+        { offset: (end - soft) / width, opacity },
+        { offset: end / width, opacity: 0 },
+      ];
+    });
+}
+
+export interface SeriesSummary {
+  /** Titles of the first and last day with data. */
+  from: string;
+  to: string;
+  /** Their values. */
+  first: number;
+  last: number;
+  low: number;
+  high: number;
+  /** Rounded. */
+  average: number;
+  /** How many days have data. */
+  days: number;
+}
+
+/** The facts of a series in words, for screen readers. Null without data. */
+export function summaryOf(data: { title: string; value: number | null }[]): SeriesSummary | null {
+  const known = data.flatMap((d) => (d.value === null ? [] : [{ title: d.title, value: d.value }]));
+  if (known.length === 0) return null;
+  const values = known.map((d) => d.value);
+  const last = known[known.length - 1];
+  return {
+    from: known[0].title,
+    to: last.title,
+    first: known[0].value,
+    last: last.value,
+    low: Math.min(...values),
+    high: Math.max(...values),
+    average: Math.round(values.reduce((sum, v) => sum + v, 0) / values.length),
+    days: known.length,
+  };
+}
+
+/**
+ * Index of the position closest to `x`; the earlier one when two are equally
+ * close. Positions marked false in `usable` are skipped. -1 when none is left.
+ */
+export function nearestIndex(xs: number[], x: number, usable?: boolean[]): number {
   let best = -1;
   let distance = Infinity;
   xs.forEach((value, i) => {
     const d = Math.abs(value - x);
-    if (d < distance) {
+    if (usable?.[i] !== false && d < distance) {
       distance = d;
       best = i;
     }

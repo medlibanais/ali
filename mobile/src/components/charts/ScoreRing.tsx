@@ -7,7 +7,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { DURATION, EASE_STANDARD } from '../../lib/motion';
 import { colors, withAlpha } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
-import { CountUp } from '../StatTile';
+import BigNumber from '../BigNumber';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const EASE = Easing.bezier(...EASE_STANDARD);
@@ -42,7 +42,7 @@ export const ScoreRing = memo(function ScoreRing({ value, size = 100 }: { value:
           />
         ) : null}
       </Svg>
-      <CountUp value={clamped} />
+      <BigNumber value={clamped} size="statSmall" revealKey="today.lifeScore" />
     </View>
   );
 });

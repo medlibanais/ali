@@ -24,6 +24,10 @@ describe('withLiveDay', () => {
   });
   it('keeps the saved XP while the live XP is unknown', () => {
     expect(withLiveDay(rows, live({ xp: null }), '2026-03-10')[1].xp).toBe(20);
+    // No saved row either: unknown, and neither a zero day nor a zero week.
+    const unknown = withLiveDay([], live({ xp: null }), '2026-03-10');
+    expect(unknown[0].xp).toBeNull();
+    expect(weekTotals(unknown, '2026-03-10', 1)[0].xp).toBeNull();
   });
   it("ignores yesterday's store and a day without quests", () => {
     expect(withLiveDay(rows, live({ date: '2026-03-09' }), '2026-03-10')).toBe(rows);
@@ -58,7 +62,7 @@ describe('pillarBalance', () => {
       '2026-03-10', 5,
     );
     expect(points.filter(scored)).toHaveLength(2);
-    expect(pillarBalance(points)[0]).toEqual({ pillar: 'health', value: 61, days: 2 });
+    expect(pillarBalance(points)[0]).toEqual({ pillar: 'health', value: 61, days: 2, strongDays: 1 });
   });
   it('has no value without scored days', () => {
     expect(pillarBalance(lastDays([], '2026-03-10', 5)).every((b) => b.value === null && b.days === 0)).toBe(true);

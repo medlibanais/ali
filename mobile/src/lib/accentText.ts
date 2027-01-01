@@ -21,3 +21,28 @@ export function parseAccent(source: string): AccentSpan[] {
 export function plainText(source: string): string {
   return source.replace(/<\/?a>/g, '');
 }
+
+/**
+ * The sentence word by word; a word has two spans when its full stop is not
+ * highlighted. Each word keeps the space after it, so all spans joined are
+ * exactly plainText(). Only a normal space ends a word: French puts a
+ * no-break space before ":" and \s would split there.
+ */
+export function splitWords(source: string): AccentSpan[][] {
+  const words: AccentSpan[][] = [];
+  let open = false;
+  for (const { text, accent } of parseAccent(source)) {
+    for (const part of text.match(/ +|[^ ]+/g) ?? []) {
+      const space = part[0] === ' ';
+      if (!space && !open) words.push([]);
+      // Spaces before the first word belong to it.
+      if (words.length === 0) words.push([]);
+      const word = words[words.length - 1];
+      const last = word[word.length - 1];
+      if (last && last.accent === accent) last.text += part;
+      else word.push({ text: part, accent });
+      open = !space;
+    }
+  }
+  return words;
+}

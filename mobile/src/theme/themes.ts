@@ -418,9 +418,10 @@ export const RISK_COLORS = {
 /**
  * Heat scale for intensity (balance map, XP bars), cool to hot. Fixed across
  * themes so "hotter" always looks the same; one set per background
- * brightness so each step stands out from its card.
+ * brightness so each step stands out from its card. Each step is [value,
+ * color]: most scores lie between 40 and 90, so the steps are close there.
  */
-export const HEAT_COLORS = {
-  dark: ['#6F5BD6', '#C04FB0', '#F0864A', '#F0503C'],
-  light: ['#5B47C2', '#A83A98', '#C9601F', '#C4301F'],
-} as const;
+export const HEAT_COLORS: Readonly<Record<'dark' | 'light', readonly (readonly [number, string])[]>> = {
+  dark: [[0, '#6F5BD6'], [40, '#C04FC4'], [55, '#FFB454'], [70, '#FF8442'], [85, '#FF3F6E'], [100, '#FF2E63']],
+  light: [[0, '#5B47C2'], [40, '#A637A8'], [55, '#C0820E'], [70, '#D2590F'], [85, '#D61F55'], [100, '#BE1049']],
+};

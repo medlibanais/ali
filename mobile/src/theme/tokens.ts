@@ -161,17 +161,20 @@ export function pillarInk(pillar: Pillar): string {
   return activeColors.pillarInk?.[pillar] ?? activeColors.pillar[pillar];
 }
 
-/** The four heat steps for the active background, cool to hot. */
+const heatSteps = () => (isDarkPalette() ? HEAT_COLORS.dark : HEAT_COLORS.light);
+
+/** The heat colors for the active background, cool to hot. */
 export function heatScale(): readonly string[] {
-  return isDarkPalette() ? HEAT_COLORS.dark : HEAT_COLORS.light;
+  return heatSteps().map(([, color]) => color);
 }
 
-/** Heat color for a 0-100 value, blended between the four steps. */
+/** Heat color for a 0-100 value, blended between its two steps. */
 export function heatColor(value: number): string {
-  const steps = heatScale();
-  const at = (Math.max(0, Math.min(100, value)) / 100) * (steps.length - 1);
-  const i = Math.min(steps.length - 2, Math.floor(at));
-  return mix(steps[i], steps[i + 1], at - i);
+  const steps = heatSteps();
+  const v = Math.max(0, Math.min(100, value));
+  const i = Math.max(1, steps.findIndex(([at]) => v <= at));
+  const [[from, a], [to, b]] = [steps[i - 1], steps[i]];
+  return mix(a, b, (v - from) / (to - from));
 }
 
 /** The glass of the active theme (full CSS colors, rgba allowed), every part

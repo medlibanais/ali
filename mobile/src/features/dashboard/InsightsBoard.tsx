@@ -9,7 +9,9 @@ import { StyleSheet, View } from 'react-native';
 import { BalanceMapSkeleton, CardEmpty, CardError, ChartSkeleton, ListCardSkeleton } from '../../components/CardStates';
 import BalanceMap from '../../components/charts/BalanceMap';
 import BarChartSvg from '../../components/charts/BarChartSvg';
+import { pastAverage } from '../../components/charts/barScale';
 import LineChartSvg from '../../components/charts/LineChartSvg';
+import { summaryOf } from '../../components/charts/scale';
 import GlassCard from '../../components/GlassCard';
 import { ChevronGlyph, PillarGlyph } from '../../components/icons';
 import InsightHeadline from '../../components/InsightHeadline';
@@ -20,11 +22,11 @@ import { staggerDelay } from '../../lib/motion';
 import type { AppStackParamList } from '../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { fetchDailyQuests } from '../../store/slices/questsSlice';
-import { borderWidth, colors, layout, PILLAR_LABELS, spacing, withAlpha } from '../../theme/tokens';
+import { borderWidth, colors, layout, PILLAR_LABELS, spacing, withAlpha, type Pillar } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
 import { selectDailyPlan } from '../planning/selectors';
 import ChartCard, { dayMonth, dayTitle } from './ChartCard';
-import { monthHeadline } from './headline';
+import { factTexts, monthFacts, monthHeadline, STRONG_ABOVE } from './headline';
 import { lastDays, pillarBalance, scored, weekTotals } from './series';
 import { useFocusPillar, useHeadlineText, useQuestsStatus, type DashboardSeries } from './useDashboard';
 
@@ -87,7 +89,7 @@ export const InsightsBoard = memo(function InsightsBoard({ series }: { series: D
   const focus = useFocusPillar();
   const points = useMemo(() => lastDays(rows, today, BOARD_DAYS), [rows, today]);
   const balance = useMemo(() => pillarBalance(points), [points]);
-  const headline = useHeadlineText(useMemo(() => monthHeadline(balance, focus), [balance, focus]));
+  const headline = useHeadlineText(useMemo(() => monthHeadline(balance, focus, today), [balance, focus, today]));
   const known = points.filter(scored);
   // Quests alone draw nothing: the charts start with the first finished one.
   const started = points.some((p) => (p.day?.completed ?? 0) > 0);
@@ -103,33 +105,56 @@ export const InsightsBoard = memo(function InsightsBoard({ series }: { series: D
     () => weeks.map((w) => ({ label: dayMonth(w.start), title: `${dayMonth(w.start)} - ${dayMonth(w.end)}`, value: w.xp })),
     [weeks, i18n.language],
   );
+  const facts = useMemo(() => factTexts(monthFacts(points)), [points, i18n.language]);
+  const notes = useMemo(() => {
+    const out: Partial<Record<Pillar, string>> = {};
+    for (const b of balance) {
+      if (b.value !== null) out[b.pillar] = t('dashboard.strongDays', { count: b.strongDays, value: STRONG_ABOVE });
+    }
+    return out;
+  }, [balance, i18n.language]);
   /* eslint-enable react-hooks/exhaustive-deps */
+  const finished = points.reduce((sum, p) => sum + (p.day?.completed ?? 0), 0);
+  const story = summaryOf(line);
+  const usual = pastAverage(bars);
+  const xp = (value: number) => t('dashboard.xpValue', { xp: value.toLocaleString(appLocale()) });
   const empty = started ? null : t('dashboard.chartEmpty');
 
   return (
     <View style={styles.board}>
-      <FadeInUp style={styles.headline}>
-        <InsightHeadline testID="insights-headline" text={headline} />
-      </FadeInUp>
+      {/* No entrance around it: the words bring their own. */}
+      <View style={styles.headline}>
+        <InsightHeadline
+          testID="insights-headline"
+          text={headline}
+          facts={facts.length > 0 ? facts : undefined}
+          revealKey={status === 'ready' ? 'insights.headline' : undefined}
+        />
+      </View>
       <FadeInUp delay={staggerDelay(1)}>
         <ChartCard
           testID="insights-balance"
           label={t('dashboard.balance')}
-          hint={empty ? undefined : t('dashboard.balanceHint')}
+          chip={t('dashboard.chipDays', { count: BOARD_DAYS })}
+          value={finished}
+          unit={t('dashboard.unitQuests', { count: finished })}
+          revealKey="insights.quests"
           status={status}
           skeleton={<BalanceMapSkeleton />}
           empty={empty}
           onRetry={retry}
         >
-          <BalanceMap balance={balance} />
+          <BalanceMap balance={balance} notes={notes} />
         </ChartCard>
       </FadeInUp>
       <FadeInUp delay={staggerDelay(2)}>
         <ChartCard
           testID="insights-line"
           label={t('dashboard.lifeLine')}
-          hint={empty ? undefined : t('dashboard.lifeLineHint')}
-          right={average === null ? null : <Txt variant="bodySemi">{t('dashboard.average', { value: average })}</Txt>}
+          chip={t('dashboard.chipTrend')}
+          value={average}
+          unit={t('dashboard.unitAverage')}
+          revealKey="insights.average"
           status={status}
           skeleton={<ChartSkeleton height={190} />}
           empty={empty}
@@ -137,7 +162,9 @@ export const InsightsBoard = memo(function InsightsBoard({ series }: { series: D
         >
           <LineChartSvg
             data={line}
-            accessibilityLabel={t('dashboard.lifeLineA11y')}
+            revealKey="insights.line"
+            seriesLabel={t('dashboard.lifeLine')}
+            accessibilityLabel={story ? t('dashboard.lifeLineSummary', { ...story }) : t('dashboard.lifeLineA11y')}
             formatValue={(v) => (v === null ? t('dashboard.noData') : t('dashboard.outOf100', { value: v }))}
           />
         </ChartCard>
@@ -146,16 +173,23 @@ export const InsightsBoard = memo(function InsightsBoard({ series }: { series: D
         <ChartCard
           testID="insights-xp"
           label={t('dashboard.xpWeeks')}
-          hint={t('dashboard.xpWeeksHint')}
+          chip={t('dashboard.chipWeeks', { count: WEEKS })}
+          value={weeks[weeks.length - 1].xp}
+          unit={t('dashboard.unitXpWeek')}
+          revealKey="insights.xp"
           status={status}
-          skeleton={<ChartSkeleton height={150} bars />}
+          skeleton={<ChartSkeleton height={176} bars={WEEKS} />}
           empty={weeks.every((w) => !w.xp) ? t('dashboard.chartEmpty') : null}
           onRetry={retry}
         >
           <BarChartSvg
             data={bars}
+            height={176}
+            revealKey="insights.xpBars"
+            tooltipLabel={t('dashboard.xpWeeks')}
+            reference={usual === null ? null : { value: usual, label: t('dashboard.pastAverage', { xp: xp(usual) }) }}
             accessibilityLabel={t('dashboard.xpWeeksA11y')}
-            formatValue={(v) => (v === null ? t('dashboard.noData') : t('dashboard.xpValue', { xp: v.toLocaleString(appLocale()) }))}
+            formatValue={(v) => (v === null ? t('dashboard.noData') : xp(v))}
           />
         </ChartCard>
       </FadeInUp>

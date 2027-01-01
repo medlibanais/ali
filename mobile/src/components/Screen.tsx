@@ -15,6 +15,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { handleTapCapture } from '../lib/tapOutside';
 import { colors, layout, themed } from '../theme/tokens';
 import HorizonBackground from './HorizonBackground';
 import { useTheme } from '../theme/useTheme';
@@ -136,7 +137,11 @@ export function Screen({
   );
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView
+      style={styles.safe}
+      edges={['top', 'left', 'right', 'bottom']}
+      onStartShouldSetResponderCapture={handleTapCapture}
+    >
       <StatusBar
         barStyle={theme.dark ? 'light-content' : 'dark-content'}
         {...(theme.colors.horizon
