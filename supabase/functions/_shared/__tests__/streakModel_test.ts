@@ -67,7 +67,9 @@ Deno.test('signup date limits the window', () => {
 });
 
 Deno.test('localDay uses the user timezone and survives bad zones', () => {
-  assertEquals(localDay('2026-11-15T23:30:00Z', 'Africa/Casablanca'), '2026-11-16');
+  // Tunis stays at UTC+1 all year. Morocco's offset depends on how recent the
+  // runtime's time zone data is.
+  assertEquals(localDay('2026-11-15T23:30:00Z', 'Africa/Tunis'), '2026-11-16');
   assertEquals(localDay('2026-11-15T23:30:00Z', 'America/New_York'), '2026-11-15');
   assertEquals(localDay('2026-11-15T23:30:00Z', 'Not/AZone'), '2026-11-15');
 });
