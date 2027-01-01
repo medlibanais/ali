@@ -269,6 +269,16 @@ jobs:
           working-directory: mobile
           script: npx detox test -c android.emu.release --headless --cleanup --record-logs failing --take-screenshots failing
 
+      # Real Android pictures of the main screens, to review the design.
+      - name: Upload screen pictures
+        if: always() && steps.detox.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-screens
+          path: mobile/e2e/artifacts/screens
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload Detox artifacts on failure
         if: failure() && steps.detox.outputs.present == 'true'
         uses: actions/upload-artifact@v4

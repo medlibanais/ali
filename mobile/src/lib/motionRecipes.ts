@@ -118,7 +118,7 @@ export const tooltipSpring: MotionRecipe = {
 /** The dock highlight slides to another tab. */
 export const dockSlide: MotionRecipe = {
   kind: 'everyday',
-  first: form(DURATION.base),
+  first: form(DURATION.max, { spring: SOFT }),
   repeat: form(DURATION.fast),
   reduced: NOTHING,
 };

@@ -1,9 +1,9 @@
 // Glass: a frosted panel. The ambient glow painted by Screen (and any
 // content scrolling underneath) shows through, blurred and dimmed, so
 // panels feel layered instead of pasted onto a flat black canvas.
-// expo-blur uses backdrop-filter on web and a native blur on iOS; on
-// Android it falls back to the translucent tint alone, which still reads
-// as glass over the ambient glow.
+// expo-blur uses backdrop-filter on web; on Android it is the translucent
+// tint alone, which still reads as glass, unless `androidBlur` asks for the
+// real thing (only the dock does, see lib/useDockBlur.ts).
 
 import React from 'react';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
@@ -18,9 +18,11 @@ export interface GlassProps {
   intensity?: number;
   /** Opacity of the surface tint over the blur, 0..1. */
   tint?: number;
+  /** Real blur on Android. Redrawn with every frame behind it: one per screen at most. */
+  androidBlur?: boolean;
 }
 
-export function Glass({ children, style, intensity = 40, tint = 0.55 }: GlassProps) {
+export function Glass({ children, style, intensity = 40, tint = 0.55, androidBlur = false }: GlassProps) {
   useTheme();
   const dark = isDarkPalette();
   return (
@@ -28,6 +30,7 @@ export function Glass({ children, style, intensity = 40, tint = 0.55 }: GlassPro
       <BlurView
         intensity={intensity}
         tint={dark ? 'dark' : 'light'}
+        experimentalBlurMethod={androidBlur ? 'dimezisBlurView' : 'none'}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />

@@ -3,6 +3,8 @@
 // complete a quest -> XP went up (on screen and in the database).
 //
 // Runs against the local Supabase (`npm run db:start`); see e2e/README.md.
+import { copyFileSync, mkdirSync } from 'fs';
+import { join } from 'path';
 import { expect as jestExpect } from '@jest/globals';
 import { by, device, element, expect, waitFor } from 'detox';
 import { ensureAppFocus, logDeviceLoad, logJsConsole, prepareEmulator } from './support/android';
@@ -96,6 +98,23 @@ async function logScreen(why: string): Promise<void> {
   }
 }
 
+/**
+ * Saves a picture of the screen to e2e/artifacts/screens; CI uploads them,
+ * also when everything passes. For people to look at: a picture that cannot
+ * be taken never fails the journey.
+ */
+async function picture(name: string): Promise<void> {
+  try {
+    // Entrances (words, charts, numbers) take up to about a second.
+    await sleep(1500);
+    const dir = join(__dirname, 'artifacts', 'screens');
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(await device.takeScreenshot(name), join(dir, `${name}.png`));
+  } catch (err) {
+    console.warn(`[picture ${name}] not taken: ${(err as Error).message.split('\n')[0]}`);
+  }
+}
+
 async function textOf(id: string): Promise<string> {
   const attrs = await element(by.id(id)).getAttributes();
   if ('text' in attrs && typeof attrs.text === 'string') return attrs.text;
@@ -174,6 +193,7 @@ describe('New user journey', () => {
     await element(by.id('onboarding-first-name')).replaceText(FIRST_NAME);
     await tapInScroll('onboarding-continue', 'onboarding-scroll');
     await onStep(3);
+    await picture('1-interview');
     await tapInScroll(`interview-focus-${FOCUS}`, 'onboarding-scroll');
     await tapInScroll('onboarding-continue', 'onboarding-scroll');
     await onStep(4);
@@ -260,6 +280,7 @@ describe('New user journey', () => {
     // Note the XP before, from the XP card under the quests. It only exists
     // once the real number has loaded.
     await waitFor(element(by.id('today-total-xp'))).toExist().withTimeout(LONG);
+    await picture('2-today');
     await waitFor(element(by.id('today-total-xp')))
       .toBeVisible()
       .whileElement(by.id('today-scroll'))
@@ -289,6 +310,29 @@ describe('New user journey', () => {
         logJsConsole('step 5 failed');
       }
       throw e;
+    }
+  });
+
+  it('takes pictures of the other screens', async () => {
+    await picture('3-today-cards');
+    // The dock leaves on the way down and returns on the way up.
+    await element(by.id('today-scroll')).scroll(150, 'up', 0.5, 0.5);
+    await sleep(800);
+    for (const tab of ['Insights', 'Quests', 'Coach', 'Profile']) {
+      try {
+        await element(by.id(`tab-${tab}`)).tap();
+        await sleep(2500);
+        await picture(`4-${tab.toLowerCase()}`);
+        if (tab !== 'Insights') continue;
+        await element(by.id('balance-map-family')).atIndex(0).tap();
+        await picture('5-insights-tooltip');
+        await element(by.id('insights-scroll')).scroll(520, 'down', 0.5, 0.8);
+        await picture('6-insights-charts');
+        await element(by.id('insights-scroll')).scroll(150, 'up', 0.5, 0.5);
+        await sleep(800);
+      } catch (err) {
+        console.warn(`[pictures] ${tab}: ${(err as Error).message.split('\n')[0]}`);
+      }
     }
   });
 });

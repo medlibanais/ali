@@ -404,7 +404,7 @@ export function InsightsScreen() {
   const level = streak.data?.level ?? gamification.level;
 
   return (
-    <Screen scroll>
+    <Screen scroll testID="insights-scroll">
       <View style={styles.titleRow}>
         <Txt variant="meta" numberOfLines={1} style={styles.metaLine}>
           {`${new Date().toLocaleDateString(appLocale(), { day: 'numeric', month: 'short' })} · ${t('dashboard.last28')}`}

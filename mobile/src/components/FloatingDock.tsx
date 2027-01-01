@@ -1,18 +1,31 @@
 // FloatingDock: the tab bar as a centered glass pill. Each tab is a round
 // 44 px icon button; the active one opens into a pill with its name, and the
-// highlight slides between tabs. Same routes and events as the standard tab
+// highlight slides between tabs. It leaves while the page scrolls down and
+// comes back on the way up, moved by transform only: the space screens keep
+// free for it never changes. Same routes and events as the standard tab
 // bar, so tab listeners (haptics, the avatar flight to Profile) keep working.
 
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import { BottomTabBarHeightCallbackContext, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { CommonActions } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
-import { DURATION, EASE_STANDARD } from '../lib/motion';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import Animated, {
+  ReduceMotion,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { dockHide, dockSlide, easeStandard } from '../lib/motionRecipes';
+import { useDockBlur } from '../lib/useDockBlur';
+import { playTo } from '../lib/useReveal';
 import { borderWidth, colors, glassColors, layout, radius, spacing, themed, withAlpha } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import Glass from './Glass';
+import { dockScroll } from './Screen';
 import Txt from './Txt';
 
 export type DockIcon = (props: { color: string; size: number }) => React.ReactElement;
@@ -24,31 +37,74 @@ export interface FloatingDockProps extends BottomTabBarProps {
 const ITEM = layout.touch;
 const GAP = spacing.xs;
 const PAD = (layout.dockHeight - ITEM) / 2;
-const EASE = Easing.bezier(...EASE_STANDARD);
 
-function useSlide(target: number): { value: number } {
+function useSlide(target: number): SharedValue<number> {
   const reduceMotion = useReducedMotion();
   const value = useSharedValue(target);
   useEffect(() => {
-    value.value = reduceMotion ? target : withTiming(target, { duration: DURATION.base, easing: EASE });
+    value.value = playTo(target, dockSlide, reduceMotion ? 'reduced' : 'first');
   }, [target, reduceMotion, value]);
   return value;
 }
 
+/** True while a screen reader runs: its user cannot see where the dock went. */
+function useScreenReader(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let live = true;
+    AccessibilityInfo.isScreenReaderEnabled()
+      .then((enabled) => live && setOn(enabled))
+      .catch(() => undefined);
+    const listener = AccessibilityInfo.addEventListener('screenReaderChanged', setOn);
+    return () => {
+      live = false;
+      listener?.remove();
+    };
+  }, []);
+  // The browser cannot tell, and always answers yes.
+  return Platform.OS !== 'web' && on;
+}
+
+/** 0 = the dock is there, 1 = gone. Follows the scroll of the open tab. */
+function useHiding(tabKey: string): { hidden: SharedValue<number>; show: () => void } {
+  const reduceMotion = useReducedMotion();
+  const keep = useScreenReader();
+  const hidden = useSharedValue(0);
+  const { duration } = dockHide[reduceMotion ? 'reduced' : 'first'];
+  const show = useCallback(() => {
+    dockScroll.value = { offset: 0, direction: 0 };
+  }, []);
+  // Quests and Coach have their own lists and never report a scroll.
+  useEffect(show, [tabKey, show]);
+  useAnimatedReaction(
+    () => (!keep && dockScroll.value.direction === 1 ? 1 : 0),
+    (target, last) => {
+      if (target === last) return;
+      hidden.value = withTiming(target, { duration, easing: easeStandard, reduceMotion: ReduceMotion.Never });
+    },
+    [keep, duration],
+  );
+  return { hidden, show };
+}
+
 function DockItem({
+  testID,
   label,
   labelWidth,
   Icon,
   focused,
   onPress,
   onLongPress,
+  onFocus,
 }: {
+  testID: string;
   label: string;
   labelWidth: number;
   Icon: DockIcon;
   focused: boolean;
   onPress: () => void;
   onLongPress: () => void;
+  onFocus: () => void;
 }) {
   const width = useSlide(focused ? ITEM + labelWidth : ITEM);
   const shown = useSlide(focused ? 1 : 0);
@@ -57,12 +113,14 @@ function DockItem({
   return (
     <Animated.View style={[styles.item, itemStyle]}>
       <Pressable
+        testID={testID}
         accessibilityRole="tab"
         accessibilityLabel={label}
         accessibilityState={{ selected: focused }}
         aria-selected={focused}
         onPress={onPress}
         onLongPress={onLongPress}
+        onFocus={onFocus}
         style={styles.press}
       >
         <View style={styles.icon}>
@@ -99,6 +157,17 @@ export function FloatingDock({ state, descriptors, navigation, insets, icons }: 
   const room = screenWidth - 2 * spacing.xs - 2 * PAD - 2 - count * ITEM - (count - 1) * GAP;
   const widthOf = (label: string) => Math.min(widths[label] ?? 0, Math.max(0, room));
   const activeLabel = labelOf(active.key, active.name);
+  const blur = useDockBlur();
+  const reduceMotion = useReducedMotion();
+  const { hidden, show } = useHiding(active.key);
+  // Far enough to take the glow of the active tab along.
+  const away = layout.dockHeight + layout.dockBottom + insets.bottom + spacing.lg;
+  const hideStyle = useAnimatedStyle(() =>
+    reduceMotion
+      ? // No slide: fade, then step aside so nothing invisible can be tapped.
+        { opacity: 1 - hidden.value, transform: [{ translateY: hidden.value === 1 ? away : 0 }] }
+      : { opacity: 1, transform: [{ translateY: hidden.value * away }] },
+  );
   const offset = useSlide(PAD + state.index * (ITEM + GAP));
   const pillWidth = useSlide(ITEM + widthOf(activeLabel));
   const pillStyle = useAnimatedStyle(() =>
@@ -130,8 +199,15 @@ export function FloatingDock({ state, descriptors, navigation, insets, icons }: 
         })}
         </View>
       </View>
-      <View style={styles.dock} accessibilityRole="tablist">
-        <Glass style={styles.glass} intensity={60} tint={0.5} />
+      <Animated.View style={[styles.dock, hideStyle]} accessibilityRole="tablist">
+        {/* Without blur the page shows through sharply: a denser tint keeps
+            the icons readable. */}
+        <Glass
+          style={styles.glass}
+          intensity={60}
+          tint={Platform.OS !== 'android' || blur ? 0.5 : 0.86}
+          androidBlur={blur}
+        />
         <Animated.View pointerEvents="none" style={[styles.pill, pillStyle]} />
         {state.routes.map((route, index) => {
           const focused = index === state.index;
@@ -139,6 +215,8 @@ export function FloatingDock({ state, descriptors, navigation, insets, icons }: 
           return (
             <DockItem
               key={route.key}
+              testID={`tab-${route.name}`}
+              onFocus={show}
               label={label}
               labelWidth={widthOf(label)}
               Icon={icons[route.name]}
@@ -153,7 +231,7 @@ export function FloatingDock({ state, descriptors, navigation, insets, icons }: 
             />
           );
         })}
-      </View>
+      </Animated.View>
     </View>
   );
 }
