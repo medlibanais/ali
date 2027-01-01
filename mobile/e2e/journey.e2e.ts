@@ -266,7 +266,10 @@ describe('New user journey', () => {
 
     await element(by.id('today-scroll')).scrollTo('top');
     await waitFor(element(by.id('quest-complete')).atIndex(0)).toExist().withTimeout(LONG);
-    await tapInScroll('quest-complete', 'today-scroll');
+    // Visible can still mean under the floating dock: lift it clear first.
+    await revealInScroll('quest-complete', 'today-scroll');
+    await element(by.id('today-scroll')).scroll(120, 'down');
+    await element(by.id('quest-complete')).atIndex(0).tap();
   });
 
   it('5. shows more XP than before', async () => {
