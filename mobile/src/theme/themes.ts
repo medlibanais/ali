@@ -19,6 +19,8 @@ export interface ThemeColors {
   inkFaint: string;
   line: string;
   accent: string;
+  /** Accent for text on glass cards over a sunset. Unset: `accent`. */
+  accentText?: string;
   onAccent: string;
   gold: string;
   danger: string;
@@ -42,8 +44,8 @@ export interface ThemeColors {
   /** Full-screen sunset behind every screen. Unset: soft ambient glows. */
   horizon?: HorizonColors;
   /**
-   * 'zine' sets titles in tall condensed capitals (Anton). 'soft' sets them
-   * in Inter SemiBold, sentence case.
+   * 'zine' sets titles in Inter ExtraBold with mono labels. 'soft' sets them
+   * in Inter Medium.
    */
   type?: 'zine' | 'soft';
 }
@@ -106,19 +108,20 @@ export const THEMES: Record<ThemeId, AppTheme> = {
       line: '#232633',
       outline: '#2B2F3D',
       accent: '#7C9CFF',
+      accentText: '#A3B9FF',
       onAccent: '#07080D',
       gold: '#F2CC8F',
       danger: '#FF7D7D',
       flat: true,
       type: 'soft',
       glass: {
-        // Dark and see-through: the horizon stays visible behind a card, and
-        // white text keeps its contrast where the sky is brightest.
-        fill: 'rgba(14, 15, 28, 0.46)',
+        // Dark and see-through. 0.62 is the lightest fill that keeps small
+        // text at 4.5:1 where the sky is brightest.
+        fill: 'rgba(14, 15, 28, 0.62)',
         border: 'rgba(255, 255, 255, 0.13)',
         sheen: 'rgba(255, 255, 255, 0.24)',
-        hero: 'rgba(14, 15, 28, 0.36)',
-        pressed: 'rgba(40, 42, 66, 0.56)',
+        hero: 'rgba(14, 15, 28, 0.62)',
+        pressed: 'rgba(30, 32, 52, 0.76)',
         tooltip: 'rgba(7, 8, 13, 0.94)',
       },
       horizon: {

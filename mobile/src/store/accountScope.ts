@@ -11,6 +11,7 @@
 // the account "epoch" it started in, and its result is dropped when the
 // epoch has moved on. Auth thunks are exempt: they are what moves it.
 
+import { clearSeen } from '../lib/motionRecipes';
 import {
   isAnyOf,
   type Middleware,
@@ -106,6 +107,7 @@ export const accountScopeMiddleware: Middleware<object, AuthLike> = (api) => (ne
     endsAccount(a, api.getState().auth.userId)
   ) {
     epoch += 1;
+    clearSeen();
   }
 
   const meta = a.meta;

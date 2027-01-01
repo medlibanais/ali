@@ -89,7 +89,7 @@ export const StatTile = memo(function StatTile({
       </Txt>
       {value !== undefined ? (
         <View style={styles.numberRow}>
-          <Txt variant="stat" numberOfLines={1}>
+          <Txt variant="statSmall" numberOfLines={1}>
             {shown.toLocaleString(appLocale())}
           </Txt>
           {unit ? (

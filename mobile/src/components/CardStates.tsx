@@ -4,17 +4,32 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
-import { colors, layout, radius, spacing } from '../theme/tokens';
+import { borderWidth, colors, layout, radius, spacing, themed, withAlpha } from '../theme/tokens';
+import { useTheme } from '../theme/useTheme';
 import Button from './Button';
 import GlassCard, { BentoRow } from './GlassCard';
 import Skeleton, { SkeletonCircle, SkeletonGroup } from './Skeleton';
 import Txt from './Txt';
 
+/** In place of a CardHeader: the title, the chip and the big number. */
+export function CardHeaderSkeleton({ chip = true, value = true }: { chip?: boolean; value?: boolean }) {
+  return (
+    <View style={styles.header}>
+      <View style={styles.headerTop}>
+        <Skeleton height={9} width="38%" borderRadius={radius.xs} />
+        {chip ? <Skeleton height={20} width={56} borderRadius={radius.pill} /> : null}
+      </View>
+      {value ? <Skeleton height={34} width={92} borderRadius={radius.xs} style={styles.number} /> : null}
+    </View>
+  );
+}
+
 export function StatTileSkeleton() {
   return (
-    <GlassCard style={styles.half}>
-      <Skeleton height={11} width="50%" />
-      <SkeletonCircle size={96} style={styles.ring} />
+    <GlassCard variant="stat" style={styles.half}>
+      <CardHeaderSkeleton chip={false} />
+      <Skeleton height={44} borderRadius={radius.xs} />
+      <Skeleton height={9} width="70%" borderRadius={radius.xs} style={styles.caption} />
     </GlassCard>
   );
 }
@@ -28,14 +43,33 @@ export function StatRowSkeleton() {
   );
 }
 
-/** Inside a chart card, in place of the chart. */
+const AXIS = 20;
+
+/** Inside a chart card, in place of the chart: gridlines, a thin line or bars, and the axis labels. */
 export function ChartSkeleton({ height, bars = false }: { height: number; bars?: boolean }) {
-  if (!bars) return <Skeleton height={height} borderRadius={radius.sm} />;
+  useTheme();
+  const plot = height - AXIS;
   return (
-    <View style={[styles.bars, { height }]}>
-      {[0.5, 0.75, 0.4, 0.9, 0.6, 0.8, 0.65].map((h, i) => (
-        <Skeleton key={i} height={Math.round((height - 24) * h)} width={22} borderRadius={6} />
-      ))}
+    <View style={{ height }}>
+      <View style={[styles.plot, { height: plot }]}>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={styles.grid} />
+        ))}
+        {bars ? (
+          <View style={styles.bars}>
+            {[0.5, 0.75, 0.4, 0.9, 0.6, 0.8, 0.65].map((h, i) => (
+              <Skeleton key={i} height={Math.round(plot * h)} width={22} borderRadius={radius.xs} />
+            ))}
+          </View>
+        ) : (
+          <Skeleton height={3} borderRadius={radius.pill} style={{ position: 'absolute', top: Math.round(plot * 0.3) }} />
+        )}
+      </View>
+      <View style={styles.axis}>
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} height={8} width={34} borderRadius={radius.xs} />
+        ))}
+      </View>
     </View>
   );
 }
@@ -75,12 +109,15 @@ export function InsightsBoardSkeleton() {
       <Skeleton height={28} width="92%" />
       <Skeleton height={28} width="58%" />
       <GlassCard>
+        <CardHeaderSkeleton />
         <BalanceMapSkeleton />
       </GlassCard>
       <GlassCard>
+        <CardHeaderSkeleton />
         <ChartSkeleton height={190} />
       </GlassCard>
       <GlassCard>
+        <CardHeaderSkeleton />
         <ChartSkeleton height={150} bars />
       </GlassCard>
     </SkeletonGroup>
@@ -89,9 +126,10 @@ export function InsightsBoardSkeleton() {
 
 export function CardError({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation();
+  useTheme();
   return (
-    <View style={styles.state}>
-      <Txt variant="body" color={colors.inkSoft} align="center">
+    <View style={styles.state} accessibilityLiveRegion="polite">
+      <Txt variant="body" color={colors.ink} align="center" style={styles.stateText}>
         {t('dashboard.loadFailed')}
       </Txt>
       <Button variant="ghost" title={t('common.retry')} onPress={onRetry} />
@@ -100,24 +138,40 @@ export function CardError({ onRetry }: { onRetry: () => void }) {
 }
 
 export function CardEmpty({ text }: { text: string }) {
+  useTheme();
   return (
     <View style={styles.state}>
-      <Txt variant="body" color={colors.inkSoft} align="center">
+      <Txt variant="body" color={colors.ink} align="center" style={styles.stateText}>
         {text}
       </Txt>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  half: { flex: 1 },
-  ring: { alignSelf: 'center', marginTop: spacing.lg },
-  bars: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  map: { flexDirection: 'row', alignItems: 'center' },
-  figure: { width: 160, height: 320, alignItems: 'center', justifyContent: 'center' },
-  part: { marginTop: spacing.sm },
-  list: { flex: 1 },
-  line: { marginVertical: spacing.sm },
-  board: { gap: layout.gap },
-  state: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.lg, minHeight: 96 },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    half: { flex: 1 },
+    header: { marginBottom: spacing.md },
+    headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 21 },
+    // With its margins as tall as the line of the number it stands for.
+    number: { marginTop: spacing.xs + 8, marginBottom: 8 },
+    caption: { marginTop: spacing.md },
+    plot: { justifyContent: 'space-between' },
+    grid: { height: borderWidth.hairline, backgroundColor: withAlpha(colors.ink, 0.08) },
+    bars: {
+      ...StyleSheet.absoluteFillObject,
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      justifyContent: 'space-between',
+    },
+    axis: { height: AXIS, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+    map: { flexDirection: 'row', alignItems: 'center' },
+    figure: { width: 160, height: 320, alignItems: 'center', justifyContent: 'center' },
+    part: { marginTop: spacing.sm },
+    list: { flex: 1 },
+    line: { marginVertical: spacing.sm },
+    board: { gap: layout.gap },
+    state: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.lg, minHeight: 120 },
+    stateText: { maxWidth: 280 },
+  }),
+);

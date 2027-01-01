@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   display: {
-    fontFamily: fonts.display,
+    fontFamily: fonts.heavy,
     textAlign: 'center',
   },
   mono: {

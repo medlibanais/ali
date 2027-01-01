@@ -5,6 +5,7 @@
 // as components re-render.
 
 import i18n from '../i18n';
+export { TYPE, type TxtVariant, type TypeStep } from './type';
 import { DEFAULT_THEME_ID, HEAT_COLORS, THEMES, type GlassColors, type ThemeColors } from './themes';
 
 let activeColors: ThemeColors = THEMES[DEFAULT_THEME_ID].colors;
@@ -132,12 +133,9 @@ export const borderWidth = {
   hairline: 1,
 } as const;
 
-// Neon zine type: Anton (heavy condensed display face) for screen titles
-// only, Inter for section headings and running text, JetBrains Mono for
-// small uppercase labels.
+// Inter for everything that is read, JetBrains Mono for the small uppercase
+// labels of the 'zine' themes. Sizes live in type.ts.
 export const fonts = {
-  display: 'Anton_400Regular',
-  title: 'Anton_400Regular',
   light: 'Inter_300Light',
   body: 'Inter_400Regular',
   bodySemi: 'Inter_600SemiBold',
@@ -190,6 +188,11 @@ export function glassColors(): Required<GlassColors> {
     pressed: own?.pressed ?? withAlpha(activeColors.paperAlt, 0.9),
     tooltip: own?.tooltip ?? activeColors.card,
   };
+}
+
+/** Accent color for text that sits on a card. */
+export function accentInk(): string {
+  return activeColors.accentText ?? activeColors.accent;
 }
 
 /** True when titles use sentence-case Inter instead of condensed capitals. */

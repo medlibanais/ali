@@ -1,14 +1,19 @@
-import React, { useContext } from 'react';
+import React, { createContext, useContext } from 'react';
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import {
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   StatusBar,
   StyleSheet,
   View,
   ViewStyle,
 } from 'react-native';
+import Animated, {
+  makeMutable,
+  useAnimatedReaction,
+  useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, layout, themed } from '../theme/tokens';
 import HorizonBackground from './HorizonBackground';
@@ -25,6 +30,46 @@ export interface ScreenProps {
   testID?: string;
 }
 
+const ScreenScrollContext = createContext<SharedValue<number> | null>(null);
+
+/**
+ * Scroll offset in px of the Screen around this component, for UI-thread
+ * styles. Stays 0 on a Screen without `scroll`. Only works in components
+ * rendered inside <Screen>, not in the one that renders it.
+ */
+export function useScreenScroll(): SharedValue<number> {
+  const still = useSharedValue(0);
+  return useContext(ScreenScrollContext) ?? still;
+}
+
+export interface DockScroll {
+  offset: number;
+  /** 1 scrolling down, -1 scrolling up, 0 at the top. */
+  direction: -1 | 0 | 1;
+}
+
+/**
+ * Last scroll of a tab screen, for the dock to read in a worklet. Screens
+ * with their own list do not write here, so the dock must set it back to
+ * `{ offset: 0, direction: 0 }` when it mounts and when the tab changes.
+ */
+export const dockScroll: SharedValue<DockScroll> = makeMutable<DockScroll>({ offset: 0, direction: 0 });
+
+/** Travel in px one way before the direction flips, so a resting thumb does not flicker the dock. */
+const TURN = 8;
+
+/** The next direction, given the offset and the distance moved since the last turn. */
+export function dockDirection(
+  current: DockScroll['direction'],
+  offset: number,
+  travel: number,
+): DockScroll['direction'] {
+  'worklet';
+  if (offset <= 0) return 0;
+  if (Math.abs(travel) < TURN) return current;
+  return travel > 0 ? 1 : -1;
+}
+
 export function Screen({
   children,
   scroll = false,
@@ -37,11 +82,30 @@ export function Screen({
   const theme = useTheme();
   // The tab bar floats over the content; keep the last items clear of it.
   const tabBarHeight = useContext(BottomTabBarHeightContext);
+  // A sheet opened from a tab has its own Screen and must not move the dock.
+  const drivesDock = useContext(ScreenScrollContext) === null && Boolean(tabBarHeight);
+  const scrollY = useSharedValue(0);
+  const travel = useSharedValue(0);
+  useAnimatedReaction(
+    () => scrollY.value,
+    (offset, last) => {
+      if (!drivesDock || last === null || offset === last) return;
+      const moved = offset - last;
+      travel.value = moved * travel.value < 0 ? moved : travel.value + moved;
+      dockScroll.value = {
+        offset,
+        direction: dockDirection(dockScroll.value.direction, offset, travel.value),
+      };
+    },
+  );
   const tabInset = tabBarHeight ? { paddingBottom: tabBarHeight + 16 } : null;
   // Content stays readable on wide screens (web, tablets, landscape):
   // centered column capped at 720 logical pixels.
   const body = scroll ? (
-    <ScrollView
+    // scrollViewOffset and not useAnimatedScrollHandler: in Reanimated 3.10 a
+    // handler passed to onScroll never fires on Android with a refreshControl.
+    <Animated.ScrollView
+      scrollViewOffset={scrollY}
       testID={testID}
       style={styles.flex}
       contentContainerStyle={[
@@ -56,7 +120,7 @@ export function Screen({
       refreshControl={refreshControl}
     >
       {children}
-    </ScrollView>
+    </Animated.ScrollView>
   ) : (
     <View
       style={[
@@ -75,19 +139,23 @@ export function Screen({
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
       <StatusBar
         barStyle={theme.dark ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.paper}
+        {...(theme.colors.horizon
+          ? { translucent: true, backgroundColor: 'transparent' }
+          : { backgroundColor: colors.paper })}
       />
-      <HorizonBackground />
-      {keyboardAvoiding ? (
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          {body}
-        </KeyboardAvoidingView>
-      ) : (
-        body
-      )}
+      <HorizonBackground scrollY={scrollY} />
+      <ScreenScrollContext.Provider value={scrollY}>
+        {keyboardAvoiding ? (
+          <KeyboardAvoidingView
+            style={styles.flex}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          >
+            {body}
+          </KeyboardAvoidingView>
+        ) : (
+          body
+        )}
+      </ScreenScrollContext.Provider>
     </SafeAreaView>
   );
 }
