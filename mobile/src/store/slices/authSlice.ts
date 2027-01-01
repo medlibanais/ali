@@ -2,6 +2,7 @@ import i18n from '../../i18n';
 import { clearAllInterviews, clearInterview } from '../../features/interview/interview';
 import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { Platform } from 'react-native';
+import { DEMO_USER_ID, isDemo, setDemo } from '../../lib/demoMode';
 import { supabase } from '../../lib/supabase';
 import { unregisterDeviceForPush } from '../../lib/notifications';
 import { clearPortraits } from '../../avatar/renderCache';
@@ -106,7 +107,9 @@ export const restoreSession = createAsyncThunk<
   }
   const onboardingCompleted = await getOnboardingCompleted(user.id);
   return { userId: user.id, email: user.email ?? null, onboardingCompleted };
-});
+  // The browser reports a sign-in each time its tab is opened again. That must
+  // not pull the demo back into the real account halfway.
+}, { condition: () => !isDemo() });
 
 export const login = createAsyncThunk<
   { userId: string; email: string | null; onboardingCompleted: boolean | null },
@@ -261,7 +264,12 @@ export const logout = createAsyncThunk<
 >('auth/logout', async (_, { getState }) => {
   // An unfinished interview can hold a religion: it leaves with its owner.
   const { userId } = getState().auth;
-  if (userId) clearInterview(userId);
+  if (isDemo()) {
+    // Signing out from the demo signs the real person out: from here on the
+    // steps below must reach the real server and the real storage.
+    setDemo(false);
+    clearAllInterviews();
+  } else if (userId) clearInterview(userId);
   // Stop this phone getting the signed-out user's pushes (never throws).
   await unregisterDeviceForPush();
   // The next person must not see this one's avatar while theirs draws.
@@ -285,6 +293,20 @@ const authSlice = createSlice({
       state.status = 'unauthenticated';
       state.userId = null;
       state.email = null;
+    },
+    /** The sample person of demo mode signs in; no screen is up yet. */
+    demoStarted(state) {
+      state.status = 'restoring';
+      state.userId = DEMO_USER_ID;
+      state.email = null;
+    },
+    demoOpened(state) {
+      if (state.userId === DEMO_USER_ID) state.status = 'ready';
+    },
+    /** Leaving the demo: nobody, until restoreSession finds the real account. */
+    sessionSwitching(state) {
+      state.status = 'restoring';
+      state.userId = null;
     },
     onboardingCompletedLocally(state) {
       state.status = 'ready';
@@ -386,6 +408,9 @@ const authSlice = createSlice({
 
 export const {
   sessionExpired,
+  demoStarted,
+  demoOpened,
+  sessionSwitching,
   onboardingCompletedLocally,
   clearAuthError,
   setPendingInviteCode,

@@ -1989,5 +1989,24 @@
     "hoursWeek": "{{value}} h par semaine",
     "liters": "{{value}} L",
     "comma": ", "
+  },
+  "demo": {
+    "badge": "Démo",
+    "title": "Mode démo",
+    "detail": "Données d'exemple. Rien n'est enregistré.",
+    "leave": "Revenir à ton compte",
+    "leaveA11y": "Mode démo. Touche pour revenir à ton compte.",
+    "notSaved": "Mode démo : rien n'est enregistré.",
+    "coachOff": "Le coach ne répond pas en mode démo.",
+    "name": "Alex",
+    "quests": {
+      "run": "Courir 5 km tranquillement",
+      "call": "Appeler tes parents",
+      "focus": "50 minutes de concentration",
+      "gratitude": "Noter trois bonnes choses",
+      "dinner": "Cuisiner ensemble",
+      "read": "Lire un chapitre dehors",
+      "plan": "Planifier demain en dix lignes"
+    }
   }
 }

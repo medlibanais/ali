@@ -14,6 +14,7 @@ import { arabicFontFor } from '../../theme/fonts';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 import ProfileAvatar, { type ProfileAvatarProps } from '../../components/ProfileAvatar';
 import { SparklesGlyph } from '../../components/icons';
+import { isDemo } from '../../lib/demoMode';
 import { parseAccent } from '../../lib/accentText';
 import { ARABIC_LINE } from '../../theme/type';
 import { fonts, PILLARS, Pillar, withAlpha } from '../../theme/tokens';
@@ -160,7 +161,7 @@ export function StoryCard({ data, width }: { data: StoryCardData; width: number 
       </View>
 
       <StoryText style={[styles.quiet, styles.middle, { fontSize: 12 * u, lineHeight: 17 * u, marginTop: 16 * u, color: withAlpha(C.ink, 0.8) }]}>
-        {i18n.t('story.question')}
+        {isDemo() ? `${i18n.t('demo.badge')} · ${i18n.t('story.question')}` : i18n.t('story.question')}
       </StoryText>
     </View>
   );

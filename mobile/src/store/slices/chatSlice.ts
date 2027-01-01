@@ -5,6 +5,7 @@ import {
   type FunctionFailure,
   isNotDeployed,
 } from '../../lib/functionErrors';
+import { isDemo } from '../../lib/demoMode';
 import { supabase } from '../../lib/supabase';
 import {
   type CoachTurnView,
@@ -402,6 +403,10 @@ export const sendChatMessage = createAsyncThunk<
 >('chat/send', async (arg, { getState, dispatch, signal, rejectWithValue, requestId }) => {
   const { text, turnId: givenTurn, retry } = sendArgs(arg);
   const { conversationId } = getState().chat;
+  // The coach is a real service that reads a real account.
+  if (isDemo()) {
+    return rejectWithValue({ message: i18n.t('demo.coachOff'), rateLimited: false, conversationGone: false });
+  }
   const {
     data: { session },
   } = await supabase.auth.getSession();

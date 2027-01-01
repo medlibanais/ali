@@ -1958,5 +1958,24 @@
     "hoursWeek": "{{value}} h a week",
     "liters": "{{value}} L",
     "comma": ", "
+  },
+  "demo": {
+    "badge": "Demo",
+    "title": "Demo mode",
+    "detail": "Sample data. Nothing is saved.",
+    "leave": "Back to your account",
+    "leaveA11y": "Demo mode. Tap to go back to your account.",
+    "notSaved": "Demo mode: nothing is saved.",
+    "coachOff": "The coach does not answer in demo mode.",
+    "name": "Alex",
+    "quests": {
+      "run": "Run 5 km at an easy pace",
+      "call": "Call your parents",
+      "focus": "One 50-minute focus block",
+      "gratitude": "Write down three good things",
+      "dinner": "Cook dinner together",
+      "read": "Read one chapter outside",
+      "plan": "Plan tomorrow in ten lines"
+    }
   }
 }

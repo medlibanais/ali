@@ -35,6 +35,7 @@ import {
   FaceGlyph,
   IconProps,
   ClockGlyph,
+  EyeGlyph,
   LockGlyph,
   StarGlyph,
   FlameGlyph,
@@ -47,6 +48,7 @@ import {
   SparklesGlyph,
   UserGlyph,
 } from '../components/icons';
+import { useDemo } from '../features/demo/useDemo';
 import ShareProfileSheet from '../features/share/ShareProfileSheet';
 import { bestStreakLabel } from '../lib/format';
 import { levelProgress, xpToNextLevel } from '../lib/levels';
@@ -182,6 +184,7 @@ function ProfileSkeleton() {
 
 export function ProfileScreen({ navigation }: Props) {
   const { t } = useTranslation();
+  const demo = useDemo();
   const theme = useTheme();
   const dispatch = useAppDispatch();
   const toast = useToast();
@@ -623,6 +626,13 @@ export function ProfileScreen({ navigation }: Props) {
                 label={t('profile.timezone')}
                 detail={profile?.timezone ?? 'UTC'}
                 onPress={() => navigation.navigate('TimezonePicker')}
+              />
+              <Hairline style={styles.divider} />
+              <SettingsRow
+                icon={<EyeGlyph size={20} color={colors.ink} />}
+                label={t('demo.title')}
+                detail={t(demo.active ? 'demo.leave' : 'demo.detail')}
+                onPress={demo.active ? demo.stop : demo.start}
               />
             </Card>
 

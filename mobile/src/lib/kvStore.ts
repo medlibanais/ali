@@ -7,6 +7,7 @@
 
 import { Platform } from 'react-native';
 import { MMKV } from 'react-native-mmkv';
+import { demoNotes, isDemo } from './demoMode';
 
 export interface KvStore {
   getString(key: string): string | undefined;
@@ -55,7 +56,22 @@ function nativeStore(): KvStore {
   }
 }
 
-export const kvStore: KvStore = Platform.OS === 'web' ? webStore() : nativeStore();
+const deviceStore: KvStore = Platform.OS === 'web' ? webStore() : nativeStore();
+
+// Demo mode neither sees nor touches what is stored here, above all the queue
+// of quests finished offline that still has to reach the real account.
+export const kvStore: KvStore = {
+  getString: (k) => (isDemo() ? demoNotes().get(k) : deviceStore.getString(k)),
+  set: (k, v) => {
+    if (isDemo()) demoNotes().set(k, v);
+    else deviceStore.set(k, v);
+  },
+  delete: (k) => {
+    if (isDemo()) demoNotes().delete(k);
+    else deviceStore.delete(k);
+  },
+  keys: () => (isDemo() ? [...demoNotes().keys()] : deviceStore.keys()),
+};
 
 export function readJson<T>(key: string): T | null {
   try {

@@ -14,6 +14,7 @@
 import { useEffect } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
+import { isDemo } from '../../lib/demoMode';
 import { supabase } from '../../lib/supabase';
 import { friendshipTopic } from './logic';
 
@@ -25,6 +26,8 @@ export function useFriendshipRealtime(userId: string | null): void {
 
   useEffect(() => {
     if (!userId) return;
+    // Live channels do not pass the demo's request gate: open none.
+    if (isDemo()) return undefined;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const channels: RealtimeChannel[] = [];
