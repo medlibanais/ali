@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useImperativeHandle, useRef } from 'react';
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import {
   KeyboardAvoidingView,
@@ -11,6 +11,7 @@ import {
 import Animated, {
   makeMutable,
   useAnimatedReaction,
+  useReducedMotion,
   useSharedValue,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -29,6 +30,13 @@ export interface ScreenProps {
   refreshControl?: React.ReactElement;
   /** Stable id for end-to-end tests; set on the scroll view when `scroll`. */
   testID?: string;
+  /** Lets the screen move its own scroll view. */
+  scroller?: React.RefObject<ScreenScroller>;
+}
+
+export interface ScreenScroller {
+  /** Scrolls this many px further down. */
+  scrollBy: (distance: number) => void;
 }
 
 const ScreenScrollContext = createContext<SharedValue<number> | null>(null);
@@ -79,7 +87,10 @@ export function Screen({
   keyboardAvoiding = false,
   refreshControl,
   testID,
+  scroller,
 }: ScreenProps) {
+  const scrollRef = useRef<Animated.ScrollView>(null);
+  const reduceMotion = useReducedMotion();
   const theme = useTheme();
   // The tab bar floats over the content; keep the last items clear of it.
   const tabBarHeight = useContext(BottomTabBarHeightContext);
@@ -87,6 +98,14 @@ export function Screen({
   const drivesDock = useContext(ScreenScrollContext) === null && Boolean(tabBarHeight);
   const scrollY = useSharedValue(0);
   const travel = useSharedValue(0);
+  useImperativeHandle(
+    scroller,
+    () => ({
+      scrollBy: (distance) =>
+        scrollRef.current?.scrollTo({ y: scrollY.value + distance, animated: !reduceMotion }),
+    }),
+    [scrollY, reduceMotion],
+  );
   useAnimatedReaction(
     () => scrollY.value,
     (offset, last) => {
@@ -106,6 +125,7 @@ export function Screen({
     // scrollViewOffset and not useAnimatedScrollHandler: in Reanimated 3.10 a
     // handler passed to onScroll never fires on Android with a refreshControl.
     <Animated.ScrollView
+      ref={scrollRef}
       scrollViewOffset={scrollY}
       testID={testID}
       style={styles.flex}

@@ -272,8 +272,11 @@ const XpWeekCard = memo(function XpWeekCard({ onRetry }: { onRetry: () => void }
 export const TodayBoard = memo(function TodayBoard({
   onFreeze,
   onRetry,
+  children,
 }: {
   onFreeze: () => void;
+  /** Cards between the tiles and the week chart. */
+  children?: React.ReactNode;
   /** Reloads the quests and the progress. */
   onRetry: () => void;
 }) {
@@ -286,6 +289,7 @@ export const TodayBoard = memo(function TodayBoard({
           <StreakTile onFreeze={onFreeze} />
         </BentoRow>
       </FadeInUp>
+      {children}
       <FadeInUp delay={staggerDelay(4)}>
         <XpWeekCard onRetry={onRetry} />
       </FadeInUp>

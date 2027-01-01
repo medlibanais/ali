@@ -344,13 +344,17 @@
   },
   "story": {
     "me": "Moi",
-    "lv": "NIV {{level}}",
     "titleLevel": "{{title}} · Niveau {{level}}",
-    "lifeScoreToday": "SCORE DE VIE DU JOUR",
-    "dayStreak": "jours de série",
-    "avgWeek": "moy. cette semaine",
-    "question": "QUI DEVIENS-TU ?",
-    "builtWith": "CONSTRUIT JOUR APRÈS JOUR AVEC GROW"
+    "avgWeek": "moyenne 7 j",
+    "question": "Qui deviens-tu ?",
+    "headlineStreak_one": "{{count}} jour d'affilée. <a>Et ça continue.</a>",
+    "headlineStreak_many": "{{count}} jours d'affilée. <a>Et ça continue.</a>",
+    "headlineStreak_other": "{{count}} jours d'affilée. <a>Et ça continue.</a>",
+    "headlineStart": "Chaque jour compte. <a>La suite commence ici.</a>",
+    "scoreToday": "score de vie",
+    "dayStreak_one": "jour de suite",
+    "dayStreak_many": "jours de suite",
+    "dayStreak_other": "jours de suite"
   },
   "shareProfile": {
     "noCode": "Ton code d'invitation est en cours de création. Réessaie dans un instant.",

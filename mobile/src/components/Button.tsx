@@ -15,6 +15,8 @@ export interface ButtonProps {
   title: string;
   onPress: () => void;
   variant?: ButtonVariant;
+  /** 44 high instead of 52, for the second choices inside a card. */
+  compact?: boolean;
   disabled?: boolean;
   loading?: boolean;
   style?: ViewStyle;
@@ -35,6 +37,7 @@ export function Button({
   title,
   onPress,
   variant = 'primary',
+  compact = false,
   disabled = false,
   loading = false,
   style,
@@ -130,6 +133,7 @@ export function Button({
       disabled={isDisabled}
       style={[
         styles.base,
+        compact && styles.compact,
         variant === 'primary' && styles.primary,
         variant === 'secondary' && styles.secondary,
         variant === 'ghost' && styles.ghost,
@@ -189,6 +193,7 @@ const styles = themed(() =>
       justifyContent: 'center',
       paddingHorizontal: spacing.lg,
     },
+    compact: { minHeight: 44, paddingHorizontal: spacing.md },
     primary: {
       backgroundColor: colors.accent,
       ...softShadow(2),

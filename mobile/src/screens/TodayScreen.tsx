@@ -17,7 +17,7 @@ import React, {
 } from 'react';
 import { appLocale } from '../i18n';
 import { useTranslation } from 'react-i18next';
-import { AppState, RefreshControl, StyleSheet, View } from 'react-native';
+import { AppState, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { useFocusEffect, type CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -37,7 +37,7 @@ import { originVector, staggerDelay } from '../lib/motion';
 import PillarOrbit, { ORBIT_ANGLES } from '../components/PillarOrbit';
 import type { PillarId } from '../components/PillarBubble';
 import QuestRow from '../components/QuestRow';
-import Screen from '../components/Screen';
+import Screen, { type ScreenScroller } from '../components/Screen';
 import { TodaySkeleton } from '../components/ScreenSkeletons';
 import Txt from '../components/Txt';
 import { useToast } from '../components/Toast';
@@ -556,9 +556,21 @@ export function TodayScreen({ navigation, route }: Props) {
     () => navigation.navigate('Notifications'),
     [navigation],
   );
+  const scroller = useRef<ScreenScroller>(null);
+  const questCard = useRef<View>(null);
+  const { height: windowHeight } = useWindowDimensions();
   const togglePillar = useCallback(
-    (id: PillarId) => setExpandedPillar((cur) => (cur === id ? null : id)),
-    [],
+    (id: PillarId) => {
+      setExpandedPillar((cur) => (cur === id ? null : id));
+      if (expandedPillar === id) return;
+      // Its quests are in the card further down: bring that card into view,
+      // with the pillar still on screen above it.
+      questCard.current?.measureInWindow((_x, y) => {
+        const over = y - windowHeight * 0.55;
+        if (over > 0) scroller.current?.scrollBy(over);
+      });
+    },
+    [expandedPillar, windowHeight],
   );
   const clearPillar = useCallback(() => setExpandedPillar(null), []);
   // The avatar flies from the orbit into the Profile header (Hero).
@@ -572,6 +584,7 @@ export function TodayScreen({ navigation, route }: Props) {
     <Screen
       testID="today-scroll"
       scroll
+      scroller={scroller}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -593,17 +606,20 @@ export function TodayScreen({ navigation, route }: Props) {
             onAvatarPress={openProfile}
             onCreateFuture={openFutureEditor}
           />
-          <GlassCard style={styles.questCard}>
-            <GuidedQuestSection
-              expandedPillar={expandedPillar}
-              onClearPillar={clearPillar}
-              onSeeAll={openAllQuests}
-              onOpen={openQuest}
-              onComplete={handleComplete}
-            />
-          </GlassCard>
-          <TodayPlan onOpen={openQuest} />
-          <TodayBoard key={`board-${day}`} onFreeze={confirmFreeze} onRetry={onRefresh} />
+          <TodayBoard key={`board-${day}`} onFreeze={confirmFreeze} onRetry={onRefresh}>
+            <View ref={questCard} collapsable={false}>
+              <GlassCard style={styles.questCard}>
+                <GuidedQuestSection
+                  expandedPillar={expandedPillar}
+                  onClearPillar={clearPillar}
+                  onSeeAll={openAllQuests}
+                  onOpen={openQuest}
+                  onComplete={handleComplete}
+                />
+              </GlassCard>
+            </View>
+            <TodayPlan onOpen={openQuest} />
+          </TodayBoard>
           <QuestsError />
           <Txt
             variant="caption"
@@ -662,8 +678,6 @@ const styles = themed(() =>
     alignItems: 'center',
   },
   questCard: {
-    marginTop: spacing.xl,
-    marginBottom: layout.gap,
     paddingBottom: spacing.xs,
   },
   questHeader: {

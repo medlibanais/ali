@@ -363,13 +363,23 @@
   },
   "story": {
     "me": "أنا",
-    "lv": "م {{level}}",
     "titleLevel": "{{title}} · المستوى {{level}}",
-    "lifeScoreToday": "نقاط الحياة اليوم",
-    "dayStreak": "أيام متتالية",
     "avgWeek": "متوسط الأسبوع",
-    "question": "من تصبح؟",
-    "builtWith": "تُبنى يومًا بعد يوم مع GROW"
+    "question": "من ستصبح؟",
+    "headlineStreak_zero": "يوم جديد. <a>والنمو مستمر.</a>",
+    "headlineStreak_one": "يوم واحد. <a>والنمو مستمر.</a>",
+    "headlineStreak_two": "يومان متتاليان. <a>والنمو مستمر.</a>",
+    "headlineStreak_few": "{{count}} أيام متتالية. <a>والنمو مستمر.</a>",
+    "headlineStreak_many": "{{count}} يومًا متتاليًا. <a>والنمو مستمر.</a>",
+    "headlineStreak_other": "{{count}} يوم متتالٍ. <a>والنمو مستمر.</a>",
+    "dayStreak_zero": "يوم متتالٍ",
+    "dayStreak_one": "يوم متتالٍ",
+    "dayStreak_two": "يومان متتاليان",
+    "dayStreak_few": "أيام متتالية",
+    "dayStreak_many": "يومًا متتاليًا",
+    "dayStreak_other": "يوم متتالٍ",
+    "headlineStart": "كل يوم له قيمته. <a>والنمو يبدأ من هنا.</a>",
+    "scoreToday": "نقاط الحياة"
   },
   "shareProfile": {
     "noCode": "رمز دعوتك قيد الإعداد. حاول بعد لحظة.",

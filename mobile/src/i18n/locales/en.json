@@ -339,13 +339,15 @@
   },
   "story": {
     "me": "Me",
-    "lv": "LV {{level}}",
     "titleLevel": "{{title}} · Level {{level}}",
-    "lifeScoreToday": "LIFE SCORE TODAY",
-    "dayStreak": "day streak",
-    "avgWeek": "avg this week",
-    "question": "WHO ARE YOU BECOMING?",
-    "builtWith": "BUILT DAY BY DAY WITH GROW"
+    "avgWeek": "week average",
+    "question": "Who are you becoming?",
+    "headlineStreak_one": "{{count}} day in a row. <a>Still growing.</a>",
+    "headlineStreak_other": "{{count}} days in a row. <a>Still growing.</a>",
+    "headlineStart": "Every day counts. <a>Growing from here.</a>",
+    "scoreToday": "life score",
+    "dayStreak_one": "day streak",
+    "dayStreak_other": "day streak"
   },
   "shareProfile": {
     "noCode": "Your invite code is still being set up. Try again in a moment.",

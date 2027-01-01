@@ -1,36 +1,44 @@
-// StoryCard: a 9:16 progress card sized for Instagram / WhatsApp / Snapchat
-// stories. Every size is derived from `width` so the same layout renders as
-// an on-screen preview and as the 1080x1920 image that gets shared.
+// StoryCard: a 9:16 picture for Instagram, WhatsApp and Snapchat stories.
+// Every size comes from `width`, so the preview and the 1080x1920 image that
+// is shared have the same layout, whatever the phone.
 //
-// The card always uses the Neon palette, whatever theme the app is set to:
-// it is GROW's public face, so every shared story looks like the brand.
-// Layout, top to bottom: brand bar, the avatar inside a five-pillar ring
-// (each arc fills with that pillar's score), the life score as the hero
-// number, a row of pillar tiles, two stat tiles, and a sign-off line.
+// It always wears the Dusk sky, whatever theme the app is set to: it is
+// GROW's public face. It says what the user is proud of and nothing more: a
+// sentence, the avatar in its ring of pillars, and three numbers. A weak
+// pillar has no name or number here.
 
 import React from 'react';
 import i18n, { appLocale } from '../../i18n';
-import { StyleSheet, Text, TextProps, View } from 'react-native';
+import { Image, type ImageSourcePropType, StyleSheet, Text, TextProps, View } from 'react-native';
 import { arabicFontFor } from '../../theme/fonts';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 import ProfileAvatar, { type ProfileAvatarProps } from '../../components/ProfileAvatar';
-import { FlameGlyph, PillarGlyph, SparklesGlyph } from '../../components/icons';
-import { fonts, PILLAR_LABELS, PILLARS, Pillar, withAlpha } from '../../theme/tokens';
+import { SparklesGlyph } from '../../components/icons';
+import { parseAccent } from '../../lib/accentText';
+import { ARABIC_LINE } from '../../theme/type';
+import { fonts, PILLARS, Pillar, withAlpha } from '../../theme/tokens';
 import { THEMES } from '../../theme/themes';
 
 export const STORY_ASPECT = 16 / 9;
 
-const C = THEMES.neon.colors;
+const C = THEMES.dusk.colors;
+const SKY = require('../../../assets/images/horizon-dusk.webp') as ImageSourcePropType;
 
 export interface StoryCardData {
   profile: ProfileAvatarProps['profile'];
   firstName: string | null;
-  score: number;
+  /** null = not known; drawn as a dash, never as 0. */
+  score: number | null;
   pillars: Partial<Record<Pillar, number>>;
-  streak: number;
+  streak: number | null;
   level: number;
   levelTitle: string;
   weekAvg: number | null;
+}
+
+/** The sentence on the card, with its key phrase marked. */
+export function storyHeadline(streak: number | null): string {
+  return streak !== null && streak >= 2 ? i18n.t('story.headlineStreak', { count: streak }) : i18n.t('story.headlineStart');
 }
 
 /** SVG arc from angle a0 to a1 (degrees, 0 = 3 o'clock) on a circle. */
@@ -52,306 +60,142 @@ export function StoryCard({ data, width }: { data: StoryCardData; width: number 
   const u = width / 360; // design unit: layout is drawn on a 360x640 grid
   const height = width * STORY_ASPECT;
   const name = data.firstName?.trim() || i18n.t('story.me');
-  const today = new Date().toLocaleDateString(appLocale(), {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
+  const today = new Date().toLocaleDateString(appLocale(), { weekday: 'short', month: 'short', day: 'numeric' });
+  const number = (v: number | null) => (v === null ? '–' : v.toLocaleString(appLocale()));
 
   // Pillar ring around the avatar: five 72° arcs with small gaps.
-  const ring = 196 * u;
+  const ring = 212 * u;
   const rc = ring / 2;
-  const rr = rc - 8 * u;
-  const stroke = 7 * u;
-  const gap = 7;
+  const rr = rc - 4 * u;
+  const stroke = 4 * u;
+  const gap = 9;
+  const light = 330 * u;
 
   return (
-    <View
-      collapsable={false}
-      style={[styles.root, { width, height, padding: 22 * u, backgroundColor: C.paper }]}
-    >
-      {/* Ambient glow: mint up top, ultraviolet low left, pink low right. */}
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
-        <Defs>
-          <RadialGradient id="storyGlowA" cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor={C.accent} stopOpacity={0.32} />
-            <Stop offset="1" stopColor={C.accent} stopOpacity={0} />
-          </RadialGradient>
-          <RadialGradient id="storyGlowB" cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor={C.pillar.work} stopOpacity={0.28} />
-            <Stop offset="1" stopColor={C.pillar.work} stopOpacity={0} />
-          </RadialGradient>
-          <RadialGradient id="storyGlowC" cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor={C.pillar.health} stopOpacity={0.24} />
-            <Stop offset="1" stopColor={C.pillar.health} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Circle cx={width * 0.5} cy={170 * u} r={230 * u} fill="url(#storyGlowA)" />
-        <Circle cx={0} cy={height * 0.78} r={220 * u} fill="url(#storyGlowB)" />
-        <Circle cx={width} cy={height * 0.95} r={200 * u} fill="url(#storyGlowC)" />
-      </Svg>
+    <View collapsable={false} style={[styles.root, { width, height, padding: 24 * u, backgroundColor: C.paper }]}>
+      <Image source={SKY} resizeMode="cover" style={{ position: 'absolute', left: 0, top: 0, width, height }} accessible={false} />
 
-      {/* Brand bar */}
-      <View style={styles.header}>
+      <View style={styles.row}>
         <View style={styles.brand}>
-          <View
-            style={{
-              width: 24 * u,
-              height: 24 * u,
-              borderRadius: 7 * u,
-              backgroundColor: C.accent,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <SparklesGlyph size={13 * u} color={C.onAccent} />
-          </View>
-          <StoryText style={[styles.mono, { fontSize: 11 * u, letterSpacing: 3 * u, marginStart: 8 * u, color: C.ink }]}>
+          <SparklesGlyph size={15 * u} color={C.ink} />
+          <StoryText style={[styles.strong, { fontSize: 13 * u, letterSpacing: 2.4 * u, marginStart: 7 * u, color: C.ink }]}>
             GROW
           </StoryText>
         </View>
-        <StoryText style={[styles.mono, { fontSize: 9.5 * u, letterSpacing: 1.2 * u, color: C.inkSoft }]}>
-          {today.toUpperCase()}
-        </StoryText>
+        <StoryText style={[styles.quiet, { fontSize: 11 * u, color: withAlpha(C.ink, 0.8) }]}>{today}</StoryText>
       </View>
 
-      {/* Avatar inside the pillar ring */}
-      <View style={[styles.center, { marginTop: 16 * u }]}>
+      <StoryText style={[styles.quiet, { fontSize: 34 * u, lineHeight: 41 * u, letterSpacing: -0.9 * u, marginTop: 24 * u, color: C.ink }]}>
+        {parseAccent(storyHeadline(data.streak)).map((span, i) => (
+          <StoryText key={i} style={{ color: span.accent ? C.accentText ?? C.accent : C.ink }}>
+            {span.text}
+          </StoryText>
+        ))}
+      </StoryText>
+
+      <View style={styles.center}>
         <View style={{ width: ring, height: ring, alignItems: 'center', justifyContent: 'center' }}>
+          <Svg width={light} height={light} style={{ position: 'absolute', left: (ring - light) / 2, top: (ring - light) / 2 }}>
+            <Defs>
+              <RadialGradient id="storyLight" cx="50%" cy="50%" r="50%">
+                <Stop offset="0.5" stopColor={C.gold} stopOpacity={0.42} />
+                <Stop offset="1" stopColor={C.gold} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Circle cx={light / 2} cy={light / 2} r={light / 2} fill="url(#storyLight)" />
+          </Svg>
           <Svg width={ring} height={ring} style={StyleSheet.absoluteFill}>
             {PILLARS.map((p, i) => {
               const a0 = -90 + i * 72 + gap / 2;
               const a1 = a0 + 72 - gap;
               const v = clamp(data.pillars[p]);
+              const line = { strokeWidth: stroke, strokeLinecap: 'round' as const, fill: 'none' };
               return (
                 <React.Fragment key={p}>
-                  <Path
-                    d={arc(rc, rc, rr, a0, a1)}
-                    stroke={withAlpha(C.pillar[p], 0.2)}
-                    strokeWidth={stroke}
-                    strokeLinecap="round"
-                    fill="none"
-                  />
+                  <Path d={arc(rc, rc, rr, a0, a1)} stroke={withAlpha(C.ink, 0.22)} {...line} />
                   {v > 0 ? (
-                    <Path
-                      d={arc(rc, rc, rr, a0, a0 + Math.max(2, ((a1 - a0) * v) / 100))}
-                      stroke={C.pillar[p]}
-                      strokeWidth={stroke}
-                      strokeLinecap="round"
-                      fill="none"
-                    />
+                    <Path d={arc(rc, rc, rr, a0, a0 + Math.max(2, ((a1 - a0) * v) / 100))} stroke={C.pillar[p]} {...line} />
                   ) : null}
                 </React.Fragment>
               );
             })}
           </Svg>
           <View
-            style={{
-              width: 154 * u,
-              height: 154 * u,
-              borderRadius: 77 * u,
-              backgroundColor: C.card,
-              borderWidth: 1,
-              borderColor: C.outline,
-              alignItems: 'center',
-              justifyContent: 'center',
-              overflow: 'hidden',
-            }}
+            style={[
+              styles.avatar,
+              { width: 186 * u, height: 186 * u, borderRadius: 93 * u, backgroundColor: withAlpha(C.paper, 0.72), borderColor: withAlpha(C.ink, 0.22) },
+            ]}
           >
-            <ProfileAvatar profile={data.profile} size={148 * u} animated={false} mood="happy" />
-          </View>
-          {/* Level badge sits on the ring like a medal. */}
-          <View
-            style={{
-              position: 'absolute',
-              bottom: 2 * u,
-              paddingHorizontal: 10 * u,
-              paddingVertical: 4 * u,
-              borderRadius: 999,
-              backgroundColor: C.accent,
-            }}
-          >
-            <StoryText style={[styles.mono, { fontSize: 9.5 * u, letterSpacing: 1 * u, color: C.onAccent }]}>
-              {i18n.t('story.lv', { level: data.level })}
-            </StoryText>
+            <ProfileAvatar profile={data.profile} size={182 * u} animated={false} mood="happy" />
           </View>
         </View>
-
-        <StoryText
-          style={[styles.display, { fontSize: 22 * u, lineHeight: 28 * u, marginTop: 10 * u, color: C.ink }]}
-          numberOfLines={1}
-        >
-          {name.toUpperCase()}
+        <StoryText style={[styles.strong, { fontSize: 19 * u, lineHeight: 25 * u, marginTop: 14 * u, color: C.ink }]} numberOfLines={1}>
+          {name}
         </StoryText>
-        <StoryText style={[styles.body, { fontSize: 12 * u, color: C.inkSoft }]}>
+        <StoryText style={[styles.quiet, { fontSize: 12 * u, lineHeight: 17 * u, color: withAlpha(C.ink, 0.8) }]} numberOfLines={1}>
           {i18n.t('story.titleLevel', { title: data.levelTitle, level: data.level })}
         </StoryText>
       </View>
 
-      {/* Hero number */}
-      <View style={[styles.center, { marginTop: 10 * u }]}>
-        <StoryText style={[styles.mono, { fontSize: 9.5 * u, letterSpacing: 2 * u, color: C.accent }]}>
-          {i18n.t('story.lifeScoreToday')}
-        </StoryText>
-        <View style={styles.scoreRow}>
-          <StoryText style={[styles.display, { fontSize: 76 * u, lineHeight: 82 * u, color: C.ink }]}>
-            {`${clamp(data.score)}`}
-          </StoryText>
-          <StoryText style={[styles.display, { fontSize: 20 * u, lineHeight: 26 * u, marginStart: 4 * u, marginBottom: 14 * u, color: C.inkFaint }]}>
-            /100
-          </StoryText>
-        </View>
-      </View>
-
-      {/* Pillar tiles */}
-      <View style={[styles.tiles, { marginTop: 8 * u, gap: 6 * u }]}>
-        {PILLARS.map((p) => (
-          <View
-            key={p}
-            style={{
-              flex: 1,
-              alignItems: 'center',
-              paddingVertical: 9 * u,
-              borderRadius: 12 * u,
-              backgroundColor: withAlpha(C.card, 0.75),
-              borderWidth: 1,
-              borderColor: withAlpha(C.pillar[p], 0.35),
-            }}
-          >
-            <PillarGlyph pillar={p} size={15 * u} color={C.pillar[p]} />
-            <StoryText style={[styles.statNum, { fontSize: 15 * u, lineHeight: 19 * u, marginTop: 4 * u, color: C.ink }]}>
-              {`${clamp(data.pillars[p])}`}
+      <View
+        style={[
+          styles.stats,
+          { borderRadius: 22 * u, paddingVertical: 16 * u, backgroundColor: withAlpha(C.paper, 0.62), borderColor: withAlpha(C.ink, 0.16) },
+        ]}
+      >
+        {[
+          { value: data.streak, label: i18n.t('story.dayStreak', { count: data.streak ?? 0 }) },
+          { value: data.score, label: i18n.t('story.scoreToday') },
+          { value: data.weekAvg, label: i18n.t('story.avgWeek') },
+        ].map(({ value, label }, i) => (
+          <View key={label} style={[styles.stat, i > 0 && { borderStartWidth: u, borderColor: withAlpha(C.ink, 0.14) }]}>
+            <StoryText style={[styles.thin, { fontSize: 38 * u, lineHeight: 44 * u, letterSpacing: -1 * u, color: C.ink }]}>
+              {number(value)}
             </StoryText>
-            <StoryText
-              style={[styles.body, { fontSize: 7.5 * u, lineHeight: 10 * u, color: C.inkSoft }]}
-              numberOfLines={1}
-            >
-              {PILLAR_LABELS[p]}
+            <StoryText style={[styles.quiet, { fontSize: 11 * u, lineHeight: 15 * u, color: withAlpha(C.ink, 0.8) }]} numberOfLines={1}>
+              {label}
             </StoryText>
           </View>
         ))}
       </View>
 
-      {/* Stats */}
-      <View style={[styles.tiles, { marginTop: 8 * u, gap: 6 * u }]}>
-        <StatTile
-          u={u}
-          icon={<FlameGlyph size={16 * u} color={C.gold} />}
-          value={`${data.streak}`}
-          label={i18n.t('story.dayStreak')}
-        />
-        <StatTile
-          u={u}
-          icon={<SparklesGlyph size={15 * u} color={C.accent} />}
-          value={data.weekAvg === null ? '–' : `${data.weekAvg}`}
-          label={i18n.t('story.avgWeek')}
-        />
-      </View>
-
-      {/* Sign-off */}
-      <View style={styles.footer}>
-        <StoryText style={[styles.display, { fontSize: 17 * u, lineHeight: 22 * u, color: C.ink }]}>
-          {i18n.t('story.question')}
-        </StoryText>
-        <StoryText style={[styles.mono, { fontSize: 8.5 * u, letterSpacing: 1.6 * u, marginTop: 4 * u, color: C.inkSoft }]}>
-          {i18n.t('story.builtWith')}
-        </StoryText>
-      </View>
-    </View>
-  );
-}
-
-function StatTile({
-  u,
-  icon,
-  value,
-  label,
-}: {
-  u: number;
-  icon: React.ReactNode;
-  value: string;
-  label: string;
-}) {
-  return (
-    <View
-      style={{
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 10 * u,
-        paddingHorizontal: 12 * u,
-        borderRadius: 12 * u,
-        backgroundColor: withAlpha(C.card, 0.75),
-        borderWidth: 1,
-        borderColor: C.outline,
-      }}
-    >
-      {icon}
-      <StoryText style={[styles.statNum, { fontSize: 20 * u, lineHeight: 24 * u, marginStart: 8 * u, color: C.ink }]}>
-        {value}
-      </StoryText>
-      <StoryText style={[styles.body, { fontSize: 10 * u, marginStart: 6 * u, color: C.inkSoft, flexShrink: 1 }]} numberOfLines={1}>
-        {label}
+      <StoryText style={[styles.quiet, styles.middle, { fontSize: 12 * u, lineHeight: 17 * u, marginTop: 16 * u, color: withAlpha(C.ink, 0.8) }]}>
+        {i18n.t('story.question')}
       </StoryText>
     </View>
   );
 }
 
-/** Text that switches to the Arabic face (and no letter spacing) in Arabic. */
+/** Text in the Arabic face, without letter spacing, when the app is in Arabic. */
 function StoryText({ style, ...rest }: TextProps) {
-  const arabic = i18n.language === 'ar';
-  const flat = StyleSheet.flatten(style);
+  const flat = StyleSheet.flatten(style) ?? {};
+  if (i18n.language !== 'ar') return <Text allowFontScaling={false} {...rest} style={flat} />;
+  const size = flat.fontSize;
   return (
     <Text
+      allowFontScaling={false}
       {...rest}
-      style={arabic ? [flat, { fontFamily: arabicFontFor(flat?.fontFamily), letterSpacing: 0 }] : flat}
+      style={[
+        flat,
+        flat.fontFamily ? { fontFamily: arabicFontFor(flat.fontFamily), letterSpacing: 0 } : null,
+        size && flat.lineHeight ? { lineHeight: Math.max(flat.lineHeight, size * ARABIC_LINE) } : null,
+      ]}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    overflow: 'hidden',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  brand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  center: {
-    alignItems: 'center',
-  },
-  scoreRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-  },
-  tiles: {
-    flexDirection: 'row',
-  },
-  display: {
-    fontFamily: fonts.heavy,
-    textAlign: 'center',
-  },
-  mono: {
-    fontFamily: fonts.mono,
-  },
-  body: {
-    fontFamily: fonts.body,
-    textAlign: 'center',
-  },
-  statNum: {
-    fontFamily: fonts.bold,
-  },
-  footer: {
-    flex: 1,
-    minHeight: 0,
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-  },
+  root: { overflow: 'hidden' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  brand: { flexDirection: 'row', alignItems: 'center' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  avatar: { borderWidth: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  stats: { flexDirection: 'row', borderWidth: 1 },
+  stat: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
+  middle: { textAlign: 'center' },
+  quiet: { fontFamily: fonts.caption },
+  strong: { fontFamily: fonts.bodySemi },
+  thin: { fontFamily: fonts.light },
 });
 
 export default StoryCard;

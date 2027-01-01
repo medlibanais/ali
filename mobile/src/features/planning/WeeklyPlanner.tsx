@@ -41,16 +41,14 @@ export function WeeklyPlanner({ date }: { date: string }) {
   return (
     <>
       {activePlan ? (
-        <Txt variant="caption" color={colors.inkSoft}>
+        <Txt variant="caption" color={colors.inkSoft} style={styles.summary}>
           {t('planning.thisWeekSummary', { pillar: PILLAR_LABELS[activePlan.pillar], count: activePlan.minutes })}
         </Txt>
       ) : null}
-      <View style={styles.actions}>
-        <Button variant="ghost" title={activePlan ? t('planning.editThisWeek') : t('planning.planThisWeek')}
+        <Button compact variant="ghost" title={activePlan ? t('planning.editThisWeek') : t('planning.planThisWeek')}
           onPress={() => edit(current, activePlan)} />
-        <Button variant="secondary" title={nextPlan ? t('planning.editNextWeek') : t('planning.planNextWeek')}
+        <Button compact variant="ghost" title={nextPlan ? t('planning.editNextWeek') : t('planning.planNextWeek')}
           onPress={() => edit(upcoming, nextPlan ?? activePlan)} />
-      </View>
       {draft ? (
         <Modal animationType="slide" onRequestClose={() => setDraft(null)}>
           <Screen scroll contentStyle={styles.form}>
@@ -112,7 +110,7 @@ export function WeeklyPlanner({ date }: { date: string }) {
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  summary: { width: '100%', paddingHorizontal: spacing.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
   form: { paddingVertical: spacing.xl, gap: spacing.md },
 });

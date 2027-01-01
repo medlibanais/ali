@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import React, { useRef, useState } from 'react';
 import {
   Modal,
+  PixelRatio,
   Platform,
   Pressable,
   StyleSheet,
@@ -21,20 +22,24 @@ import { useToast } from '../../components/Toast';
 import Txt from '../../components/Txt';
 import { titleForLevel } from '../../lib/levels';
 import { useAppSelector } from '../../store/hooks';
-import { colors, spacing } from '../../theme/tokens';
+import { colors, radius, spacing } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
+import { useProgressStatus, useQuestsStatus } from '../dashboard/useDashboard';
 import { STORY_ASPECT, StoryCard, type StoryCardData } from './StoryCard';
 
 export function useStoryCardData(weekAvg: number | null): StoryCardData {
   const { profile } = useAppSelector((state) => state.user);
   const quests = useAppSelector((state) => state.quests);
   const gamification = useAppSelector((state) => state.gamification);
+  const listReady = useQuestsStatus() === 'ready';
+  const progress = useProgressStatus();
   return {
     profile,
     firstName: profile?.first_name ?? null,
-    score: Math.round(quests.dailyLifeScore ?? 0),
-    pillars: quests.pillarScores,
-    streak: gamification.currentStreak,
+    // Yesterday's numbers, or none yet, are not today's: the card shows a dash.
+    score: listReady ? Math.round(quests.dailyLifeScore ?? 0) : null,
+    pillars: listReady ? quests.pillarScores : {},
+    streak: progress === 'ready' ? gamification.currentStreak : null,
     level: gamification.level,
     levelTitle: titleForLevel(gamification.level),
     weekAvg,
@@ -59,6 +64,11 @@ export function ShareStorySheet({
   const { width: winW, height: winH } = useWindowDimensions();
   // Fit the 9:16 preview between the header and the buttons.
   const previewWidth = Math.min(winW - spacing.xl * 2, (winH - 220) / STORY_ASPECT, 360);
+
+  // Laid out at the size that is exactly 1080 pixels on this screen and only
+  // shown smaller: the picture is drawn sharp, not enlarged from the preview.
+  const shotWidth = PixelRatio.roundToNearestPixel(1080 / PixelRatio.get());
+  const scale = previewWidth / shotWidth;
 
   const share = async () => {
     if (!cardRef.current) return;
@@ -99,8 +109,21 @@ export function ShareStorySheet({
           </Pressable>
         </View>
         <View style={styles.preview}>
-          <View ref={cardRef} collapsable={false}>
-            <StoryCard data={data} width={previewWidth} />
+          <View style={[styles.frame, { width: previewWidth, height: previewWidth * STORY_ASPECT }]}>
+            <View
+              style={{
+                position: 'absolute',
+                width: shotWidth,
+                height: shotWidth * STORY_ASPECT,
+                left: (previewWidth - shotWidth) / 2,
+                top: ((previewWidth - shotWidth) * STORY_ASPECT) / 2,
+                transform: [{ scale }],
+              }}
+            >
+              <View ref={cardRef} collapsable={false}>
+                <StoryCard data={data} width={shotWidth} />
+              </View>
+            </View>
           </View>
         </View>
         <View style={styles.actions}>
@@ -136,6 +159,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  frame: { borderRadius: radius.card, overflow: 'hidden' },
   actions: {
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.lg,
