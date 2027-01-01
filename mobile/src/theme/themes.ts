@@ -67,6 +67,8 @@ export interface GlassColors {
 
 /** Hex colors, painted from the top of the screen to the bottom. */
 export interface HorizonColors {
+  /** The first row of the sky picture, for a header that sits above it. */
+  top: string;
   sky: string;
   haze: string;
   rose: string;
@@ -127,6 +129,7 @@ export const THEMES: Record<ThemeId, AppTheme> = {
         tooltip: 'rgba(7, 8, 13, 0.94)',
       },
       horizon: {
+        top: '#182149',
         sky: '#2B2F73',
         haze: '#5A3F7D',
         rose: '#C4567A',

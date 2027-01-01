@@ -50,6 +50,11 @@ export function prepareEmulator(): void {
   }
 }
 
+/** The phone's own text size setting (1 is normal). Restart the app after it. */
+export function setFontScale(scale: number): void {
+  adb(['shell', 'settings', 'put', 'system', 'font_scale', String(scale)]);
+}
+
 /**
  * If something other than the app has focus, say what it is and send Back
  * (denies a permission prompt, dismisses a save prompt) until the app is

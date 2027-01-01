@@ -1820,7 +1820,7 @@
       "roll_other": "On a roll. <a>{{count}} day streak.</a>",
       "roll2_one": "<a>{{count}} day streak.</a> Today already counts.",
       "roll2_other": "<a>{{count}} day streak.</a> Today already counts.",
-      "next": "{{pillar}} leads the day. <a>Next up: {{other}}.</a>",
+      "next": "{{pillar}} leads the day. <a>Make room for {{other}}.</a>",
       "month2": "{{pillar}} sets the pace. <a>Room to grow: {{other}}, {{value}}.</a>"
     },
     "last28": "the last 28 days",

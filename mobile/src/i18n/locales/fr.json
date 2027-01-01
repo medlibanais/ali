@@ -1840,7 +1840,7 @@
       "roll2_one": "<a>Série de {{count}} jour.</a> Et aujourd'hui compte déjà.",
       "roll2_other": "<a>Série de {{count}} jours.</a> Et aujourd'hui compte déjà.",
       "roll2_many": "<a>Série de {{count}} jours.</a> Et aujourd'hui compte déjà.",
-      "next": "En tête : {{pillar}}. <a>À suivre : {{other}}.</a>",
+      "next": "En tête : {{pillar}}. <a>À renforcer : {{other}}.</a>",
       "month2": "Point fort : {{pillar}}. <a>À cultiver : {{other}}, à {{value}}.</a>"
     },
     "last28": "les 28 derniers jours",

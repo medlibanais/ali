@@ -64,7 +64,7 @@ const hiddenOptions = themed(() => ({
 
 const titledOptions = themed(() => ({
   contentStyle: { backgroundColor: colors.paper },
-  headerStyle: { backgroundColor: colors.paper },
+  headerStyle: { backgroundColor: colors.horizon?.top ?? colors.paper },
   headerTintColor: colors.ink,
   headerShadowVisible: false,
   headerBackTitleVisible: false,

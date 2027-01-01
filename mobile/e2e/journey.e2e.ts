@@ -7,7 +7,7 @@ import { copyFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { expect as jestExpect } from '@jest/globals';
 import { by, device, element, expect, waitFor } from 'detox';
-import { ensureAppFocus, logDeviceLoad, logJsConsole, prepareEmulator } from './support/android';
+import { ensureAppFocus, logDeviceLoad, logJsConsole, prepareEmulator, setFontScale } from './support/android';
 import { confirmEmail, readProfile, readTotalXp, signInAs } from './support/backend';
 
 const RUN = Date.now().toString(36);
@@ -336,6 +336,30 @@ describe('New user journey', () => {
         await sleep(800);
       } catch (err) {
         console.warn(`[pictures] ${tab}: ${(err as Error).message.split('\n')[0]}`);
+      }
+    }
+  });
+
+  // Pictures only, like the one above: nothing here can fail the run.
+  it('takes pictures with large text', async () => {
+    if (device.getPlatform() !== 'android') return;
+    try {
+      setFontScale(1.3);
+      await device.launchApp({ newInstance: true });
+      await waitFor(element(by.id('today-scroll'))).toExist().withTimeout(LONG);
+      await picture('7-large-today');
+      for (const tab of ['Insights', 'Quests', 'Coach', 'Profile']) {
+        await element(by.id(`tab-${tab}`)).tap();
+        await sleep(2000);
+        await picture(`7-large-${tab.toLowerCase()}`);
+      }
+    } catch (err) {
+      console.warn(`[large text] ${(err as Error).message.split('\n')[0]}`);
+    } finally {
+      try {
+        setFontScale(1);
+      } catch {
+        // The emulator is thrown away after the run.
       }
     }
   });

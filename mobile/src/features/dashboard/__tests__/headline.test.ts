@@ -177,9 +177,9 @@ describe('headlineText', () => {
   const next: Headline = { key: 'dashboard.headline.next', pillar: 'health', other: 'fun' };
 
   it('uses the article in French', async () => {
-    expect(text(next)).toBe('Health leads the day. Next up: Fun.');
+    expect(text(next)).toBe('Health leads the day. Make room for Fun.');
     await i18n.changeLanguage('fr');
-    expect(text(next)).toBe('En tête : la santé. À\u00a0suivre : les loisirs.');
+    expect(text(next)).toBe('En tête : la santé. À\u00a0renforcer : les loisirs.');
   });
   it('uses the right Arabic plural', async () => {
     await i18n.changeLanguage('ar');
