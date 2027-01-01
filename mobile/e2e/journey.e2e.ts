@@ -26,6 +26,19 @@ async function tapInScroll(id: string, scrollId: string, index = 0): Promise<voi
   await element(by.id(id)).atIndex(index).tap();
 }
 
+/** Starts the app fresh. Its data stays. */
+async function openApp(): Promise<void> {
+  await device.launchApp({
+    newInstance: true,
+    permissions: { notifications: 'YES' },
+    // The app has never-ending animations (ambient blobs, the breathing
+    // avatar), so Detox would wait forever for it to go idle. Every step
+    // waits for its own element instead.
+    launchArgs: { detoxEnableSynchronization: 0 },
+  });
+  await device.disableSynchronization();
+}
+
 /** Scrolls a screen until the element is on screen (at least 75 percent visible). */
 async function revealInScroll(id: string, scrollId: string, index = 0): Promise<void> {
   if (device.getPlatform() === 'android') ensureAppFocus();
@@ -142,15 +155,7 @@ describe('New user journey', () => {
     await device.uninstallApp();
     await device.installApp();
     if (device.getPlatform() === 'android') prepareEmulator();
-    await device.launchApp({
-      newInstance: true,
-      permissions: { notifications: 'YES' },
-      // The app has never-ending animations (ambient blobs, the breathing
-      // avatar), so Detox would wait forever for it to go idle. Every step
-      // below waits for its own element instead.
-      launchArgs: { detoxEnableSynchronization: 0 },
-    });
-    await device.disableSynchronization();
+    await openApp();
   });
 
   it('1. registers a new account', async () => {
@@ -340,12 +345,23 @@ describe('New user journey', () => {
     }
   });
 
-  // Pictures only, like the one above: nothing here can fail the run.
+  it('opens on Today again after a restart, still signed in', async () => {
+    try {
+      await openApp();
+      await waitFor(element(by.id('today-scroll'))).toExist().withTimeout(LONG);
+    } catch (e) {
+      await picture('6-reopened-failed');
+      if (device.getPlatform() === 'android') logJsConsole('restart failed');
+      throw e;
+    }
+  });
+
+  // Pictures only, like the ones above: nothing here can fail the run.
   it('takes pictures with large text', async () => {
     if (device.getPlatform() !== 'android') return;
     try {
       setFontScale(1.3);
-      await device.launchApp({ newInstance: true });
+      await openApp();
       await waitFor(element(by.id('today-scroll'))).toExist().withTimeout(LONG);
       await picture('7-large-today');
       for (const tab of ['Insights', 'Quests', 'Coach', 'Profile']) {
@@ -355,6 +371,8 @@ describe('New user journey', () => {
       }
     } catch (err) {
       console.warn(`[large text] ${(err as Error).message.split('\n')[0]}`);
+      await picture('7-large-failed');
+      logJsConsole('large text failed');
     } finally {
       try {
         setFontScale(1);
