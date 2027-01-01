@@ -138,19 +138,19 @@ describe('todayFacts', () => {
   const say = (over: Partial<Parameters<typeof todayFacts>[0]> = {}, headline: Headline = { key: 'dashboard.headline.leadingStrong' }) =>
     factTexts(todayFacts({ scores: scores(80, 40, 0, 0, 0), openQuests: 6, totalQuests: 10, xpToday: 45, ...over }, headline));
 
-  it('gives the quests, the best pillar and the XP of today', () => {
-    expect(say()).toEqual(['4 of 10 quests done', 'Health: 80', '45 XP today']);
+  it('gives the best pillar and the XP of today', () => {
+    expect(say()).toEqual(['Health: 80', '45 XP today']);
   });
   it('leaves out what is unknown or zero', () => {
-    expect(say({ xpToday: null })).toEqual(['4 of 10 quests done', 'Health: 80']);
+    expect(say({ xpToday: null })).toEqual(['Health: 80']);
     expect(say({ openQuests: 10, scores: {}, xpToday: 0 })).toEqual([]);
     expect(say({ openQuests: 0, totalQuests: 0, xpToday: 0 })).toEqual([]);
   });
   it('names no best pillar when two are equal', () => {
-    expect(say({ scores: scores(80, 80, 0, 0, 0) })).toEqual(['4 of 10 quests done', '45 XP today']);
+    expect(say({ scores: scores(80, 80, 0, 0, 0) })).toEqual(['45 XP today']);
   });
   it('does not repeat the headline', () => {
-    expect(say({}, { key: 'dashboard.headline.leading', pillar: 'health', value: 80 })).toEqual(['4 of 10 quests done', '45 XP today']);
+    expect(say({}, { key: 'dashboard.headline.leading', pillar: 'health', value: 80 })).toEqual(['45 XP today']);
     expect(say({ openQuests: 0 }, { key: 'dashboard.headline.allDone', count: 10 })).toEqual(['Health: 80', '45 XP today']);
   });
 });

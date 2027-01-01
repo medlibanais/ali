@@ -207,16 +207,20 @@ describe('New user journey', () => {
     // The last Continue saves the profile. If the first tap does not take
     // (keyboard, focus), tap again while still on the last step, and log what the
     // screen says so a failure explains itself.
-    let reachedAvatar = false;
-    for (let attempt = 0; attempt < 3 && !reachedAvatar; attempt += 1) {
+    let saved = false;
+    for (let attempt = 0; attempt < 3 && !saved; attempt += 1) {
       await tapInScroll('onboarding-continue', 'onboarding-scroll');
       try {
-        await waitFor(element(by.id('ai-avatar-design-by-hand'))).toExist().withTimeout(15000);
-        reachedAvatar = true;
+        await waitFor(element(by.id('interview-reveal'))).toExist().withTimeout(15000);
+        saved = true;
       } catch {
         await logTop(`onboarding Continue attempt ${attempt + 1}`);
       }
     }
+
+    // "Here is your dashboard" shows what the answers changed; go on from it.
+    await picture('1-reveal');
+    await tapInScroll('onboarding-continue', 'onboarding-scroll');
 
     // Next stop is the avatar. Skip the photo/AI path and build it by hand.
     await waitFor(element(by.id('ai-avatar-design-by-hand'))).toExist().withTimeout(LONG);

@@ -4,12 +4,13 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import Hairline from '../components/Hairline';
 import Screen from '../components/Screen';
+import { useInputText } from '../components/useInputText';
 import Txt from '../components/Txt';
 import { useToast } from '../components/Toast';
 import { supabase } from '../lib/supabase';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { fetchProfile } from '../store/slices/userSlice';
-import { layout, borderWidth, colors, radius, spacing, themed } from '../theme/tokens';
+import { accentInk, layout, borderWidth, colors, radius, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 // Curated IANA zones covering the inhabited world; the auto-detected zone
@@ -48,6 +49,7 @@ function deviceTimezone(): string {
 
 export function TimezonePickerScreen() {
   const { t } = useTranslation();
+  const inputText = useInputText();
   useTheme();
   const dispatch = useAppDispatch();
   const toast = useToast();
@@ -97,7 +99,7 @@ export function TimezonePickerScreen() {
     <Screen padded={false}>
       <View style={styles.searchWrap}>
         <TextInput
-          style={styles.search}
+          style={[styles.search, inputText]}
           value={query}
           onChangeText={setQuery}
           placeholder={t('timezonePicker.searchTimezones')}
@@ -135,7 +137,7 @@ export function TimezonePickerScreen() {
                   {item.replace(/_/g, ' ')}
                 </Txt>
                 {selected ? (
-                  <Txt variant="bodySemi" color={colors.accent}>
+                  <Txt variant="bodySemi" color={accentInk()}>
                     {t('timezonePicker.current')}
                   </Txt>
                 ) : null}

@@ -2,12 +2,14 @@
 // party and lets a friend of the host join it.
 
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import Screen from '../components/Screen';
 import Skeleton from '../components/Skeleton';
+import StateCard from '../components/StateCard';
 import Txt from '../components/Txt';
 import { useToast } from '../components/Toast';
 import { PillarGlyph } from '../components/icons';
@@ -18,12 +20,13 @@ import {
   usePartyPreview,
 } from '../features/party/api';
 import type { AppStackParamList } from '../navigation/types';
-import { colors, PILLAR_LABELS, spacing, themed } from '../theme/tokens';
+import { colors, PILLAR_LABELS, radius, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'PartyInvite'>;
 
 export function PartyInviteScreen({ navigation, route }: Props) {
+  const { t } = useTranslation();
   useTheme();
   const toast = useToast();
   const code = (route.params?.code ?? '').trim().toUpperCase();
@@ -42,35 +45,47 @@ export function PartyInviteScreen({ navigation, route }: Props) {
   if (code.length < 6) {
     return (
       <Screen>
-        <Txt variant="heading">This invite link is incomplete.</Txt>
+        <View style={styles.gap}>
+          <StateCard title={t('party.linkIncomplete')} body={t('party.askNewLink')} />
+        </View>
       </Screen>
     );
   }
   if (preview.isLoading) {
     return (
       <Screen>
-        <Skeleton height={180} />
+        <Skeleton height={180} borderRadius={radius.card} style={styles.gap} />
       </Screen>
     );
   }
 
   const p = preview.data;
-  if (!p || !p.found) {
+  // No answer is not the same as a bad invite.
+  if (!p) {
     return (
       <Screen>
-        <Card>
-          <Txt variant="heading">This invite is not valid for you.</Txt>
-          <Txt variant="body" color={colors.inkSoft} style={styles.gapSm}>
-            Party quests are for friends of the host. Ask them to add you on the Friends screen
-            first.
-          </Txt>
-        </Card>
-        <Button
-          title="Open Friends"
-          variant="secondary"
-          onPress={() => navigation.navigate('Friends')}
-          style={styles.gap}
-        />
+        <View style={styles.gap}>
+          <StateCard
+            title={t('party.couldNotLoadInvite')}
+            body={t('friends.checkYourConnectionAnd')}
+            action={t('common.retry')}
+            onAction={() => void preview.refetch()}
+          />
+        </View>
+      </Screen>
+    );
+  }
+  if (!p.found) {
+    return (
+      <Screen>
+        <View style={styles.gap}>
+          <StateCard
+            title={t('party.inviteNotValid')}
+            body={t('party.friendsOfHost')}
+            action={t('party.openFriends')}
+            onAction={() => navigation.navigate('Friends')}
+          />
+        </View>
       </Screen>
     );
   }
@@ -78,31 +93,35 @@ export function PartyInviteScreen({ navigation, route }: Props) {
   const blocked = previewReasonText(p.reason);
   return (
     <Screen>
-      <Card>
+      <Card style={styles.gap}>
         <View style={styles.head}>
           <PillarGlyph pillar={p.pillar} size={28} />
-          <Txt variant="label">{PILLAR_LABELS[p.pillar]} party</Txt>
+          <Txt variant="label">{t('party.pillarParty', { pillar: PILLAR_LABELS[p.pillar] })}</Txt>
         </View>
         <Txt variant="heading" style={styles.gapSm}>
           {p.description}
         </Txt>
         <Txt variant="body" color={colors.inkSoft} style={styles.gapSm}>
-          {p.creator_name ?? 'A friend'} invited you · {p.member_count}/{p.max_participants} in ·{' '}
-          {p.xp_reward} XP each when everyone is done
+          {t('party.inviteFacts', {
+            name: p.creator_name ?? t('party.aFriend'),
+            members: p.member_count,
+            max: p.max_participants,
+            xp: p.xp_reward,
+          })}
         </Txt>
       </Card>
       {p.reason === 'already_member' ? (
         <Button
-          title="Open party"
+          title={t('party.openParty')}
           onPress={() => navigation.replace('PartyQuest', { id: p.party_id })}
           style={styles.gap}
         />
       ) : blocked ? (
-        <Txt variant="body" color={colors.danger} style={styles.gap}>
-          {blocked}
-        </Txt>
+        <View style={styles.gap}>
+          <StateCard title={blocked} />
+        </View>
       ) : (
-        <Button title="Join party" onPress={doJoin} loading={join.isPending} style={styles.gap} />
+        <Button title={t('party.joinParty')} onPress={doJoin} loading={join.isPending} style={styles.gap} />
       )}
     </Screen>
   );

@@ -88,7 +88,7 @@ import type {
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { onboardingCompletedLocally } from '../store/slices/authSlice';
 import { saveAvatarConfig } from '../store/slices/userSlice';
-import { colors, fonts, mix, radius, softShadow, spacing, themed } from '../theme/tokens';
+import { accentInk, colors, fonts, mix, radius, softShadow, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 type Props = NativeStackScreenProps<
@@ -561,7 +561,7 @@ export function AvatarCreatorScreen({ navigation, route }: Props) {
                     onPress={saveLook}
                     style={[styles.chip, styles.chipDashed]}
                   >
-                    <Txt variant="caption" color={colors.accent}>{t('avatarCreator.saveThisLook')}</Txt>
+                    <Txt variant="caption" color={accentInk()}>{t('avatarCreator.saveThisLook')}</Txt>
                   </Pressable>
                 </View>
               </View>
@@ -873,7 +873,7 @@ function TextButton({ label, text, icon, onPress }: { label: string; text: strin
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
       {icon}
-      <Txt variant="caption" color={colors.accent}>{text}</Txt>
+      <Txt variant="caption" color={accentInk()}>{text}</Txt>
     </Pressable>
   );
 }

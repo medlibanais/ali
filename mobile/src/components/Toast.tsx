@@ -9,7 +9,7 @@ import React, {
 } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { borderWidth, colors, radius, spacing, themed } from '../theme/tokens';
+import { accentInk, borderWidth, colors, radius, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import Txt from './Txt';
 
@@ -132,7 +132,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   pressed && styles.pressed,
                 ]}
               >
-                <Txt variant="bodySemi" color={colors.accent}>
+                <Txt variant="bodySemi" color={accentInk()}>
                   {actionLabel}
                 </Txt>
               </Pressable>

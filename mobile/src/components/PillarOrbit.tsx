@@ -32,7 +32,7 @@ import { useFloat } from './Motion';
 import PillarBubble, { type PillarId } from './PillarBubble';
 import Txt from './Txt';
 import { StarGlyph } from './icons';
-import { colors, glassColors, radius, softShadow, themed, withAlpha } from '../theme/tokens';
+import { colors, radius, softShadow, themed, withAlpha } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 export const ORBIT_ANGLES: Readonly<Record<PillarId, number>> = {
@@ -181,7 +181,7 @@ function PillarOrbitBase({
   onPillarPress,
   onAvatarPress,
 }: PillarOrbitProps) {
-  useTheme();
+  const theme = useTheme();
   const { t } = useTranslation();
   // Profile's avatar starts its flight from here (see components/Hero).
   const heroRef = useHeroSource('avatar');
@@ -253,8 +253,8 @@ function PillarOrbitBase({
           <Svg width={avatar * 0.8} height={22}>
             <Defs>
               <RadialGradient id="orbit-floor" cx="50%" cy="50%" rx="50%" ry="50%">
-                <Stop offset="0" stopColor={glassColors().tooltip} stopOpacity={0.5} />
-                <Stop offset="1" stopColor={glassColors().tooltip} stopOpacity={0} />
+                <Stop offset="0" stopColor={theme.dark ? colors.paper : colors.ink} stopOpacity={theme.dark ? 0.5 : 0.16} />
+                <Stop offset="1" stopColor={theme.dark ? colors.paper : colors.ink} stopOpacity={0} />
               </RadialGradient>
             </Defs>
             <Ellipse cx={avatar * 0.4} cy={11} rx={avatar * 0.4} ry={11} fill="url(#orbit-floor)" />

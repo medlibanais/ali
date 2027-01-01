@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { appLocale } from '../i18n';
 import { borderWidth, colors, radius, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import { MinusGlyph, PlusGlyph } from './icons';
@@ -12,11 +13,6 @@ export interface StepperProps {
   min?: number;
   max?: number;
   step?: number;
-  unit?: string;
-}
-
-function formatValue(value: number): string {
-  return Number.isInteger(value) ? `${value}` : value.toFixed(1);
 }
 
 export function Stepper({
@@ -25,7 +21,6 @@ export function Stepper({
   min = 0,
   max = 100,
   step = 1,
-  unit,
 }: StepperProps) {
   useTheme();
   const { t } = useTranslation();
@@ -56,9 +51,8 @@ export function Stepper({
         <MinusGlyph color={canDecrease ? colors.inkSoft : colors.inkFaint} />
       </Pressable>
       <View style={styles.valueWrap}>
-        <Txt variant="title" align="center">
-          {formatValue(value)}
-          {unit ? ` ${unit}` : ''}
+        <Txt variant="statSmall" align="center">
+          {value.toLocaleString(appLocale())}
         </Txt>
       </View>
       <Pressable

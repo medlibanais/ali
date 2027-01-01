@@ -64,6 +64,8 @@ describe('party logic', () => {
 
   it('maps server errors and award notes to text', () => {
     expect(partyErrorText(new Error('party_full'))).toBe('This party is full.');
+    // Supabase rejects with a plain object.
+    expect(partyErrorText({ message: 'party_full' })).toBe('This party is full.');
     expect(partyErrorText(new Error('invalid_code'))).toMatch(/not valid/);
     expect(partyErrorText('boom')).toMatch(/Something went wrong/);
     expect(awardNoteText('daily_xp_cap')).toBe('Daily XP cap reached');

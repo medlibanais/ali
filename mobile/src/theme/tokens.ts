@@ -193,9 +193,14 @@ export function glassColors(): Required<GlassColors> {
   };
 }
 
-/** Accent color for text that sits on a card. */
+/** Accent color for text and thin icons. */
 export function accentInk(): string {
   return activeColors.accentText ?? activeColors.accent;
+}
+
+/** Gold for text: plain gold disappears on a light background. */
+export function goldInk(): string {
+  return activeColors.goldText ?? activeColors.gold;
 }
 
 /** True when titles use sentence-case Inter instead of condensed capitals. */

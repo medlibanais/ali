@@ -1,15 +1,17 @@
 // Party Quests hub: your parties, start a new one, or join with a code.
 
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import Chip from '../components/Chip';
-import EmptyState from '../components/EmptyState';
 import Screen from '../components/Screen';
 import SegmentedControl from '../components/SegmentedControl';
 import Skeleton from '../components/Skeleton';
+import StateCard from '../components/StateCard';
+import { useInputText } from '../components/useInputText';
 import Txt from '../components/Txt';
 import { useToast } from '../components/Toast';
 import { PillarGlyph } from '../components/icons';
@@ -25,11 +27,13 @@ import {
   type PartyDifficulty,
   type PartySummary,
 } from '../features/party/api';
+import i18n from '../i18n';
 import type { AppStackParamList } from '../navigation/types';
 import {
   borderWidth,
   colors,
   PILLAR_LABELS,
+  pillarInk,
   PILLARS,
   radius,
   spacing,
@@ -41,25 +45,27 @@ import { useTheme } from '../theme/useTheme';
 type Props = NativeStackScreenProps<AppStackParamList, 'PartyQuests'>;
 
 const DIFFICULTIES: readonly { value: PartyDifficulty; label: string }[] = [
-  { value: 'easy', label: `Easy · ${PARTY_XP.easy}` },
-  { value: 'medium', label: `Medium · ${PARTY_XP.medium}` },
-  { value: 'hard', label: `Hard · ${PARTY_XP.hard}` },
+  { value: 'easy', get label() { return i18n.t('difficulty.easy'); } },
+  { value: 'medium', get label() { return i18n.t('difficulty.medium'); } },
+  { value: 'hard', get label() { return i18n.t('difficulty.hard'); } },
 ];
 
 const STATUS_TEXT: Record<PartySummary['status'], string> = {
-  open: 'Open',
-  completed: 'Complete',
-  cancelled: 'Cancelled',
-  expired: 'Expired',
+  get open() { return i18n.t('party.statusOpen'); },
+  get completed() { return i18n.t('friends.partyComplete'); },
+  get cancelled() { return i18n.t('party.statusCancelled'); },
+  get expired() { return i18n.t('party.statusExpired'); },
 };
 
 function PartyRow({ party, onPress }: { party: PartySummary; onPress: () => void }) {
+  const { t } = useTranslation();
+  const doneCount = t('party.doneCount', { done: party.done_count, total: party.member_count });
   const ratio = party.member_count === 0 ? 0 : party.done_count / party.member_count;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${party.description}, ${STATUS_TEXT[party.status]}, ${party.done_count} of ${party.member_count} done`}
+      accessibilityLabel={`${party.description}, ${STATUS_TEXT[party.status]}, ${doneCount}`}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
       <PillarGlyph pillar={party.pillar} size={22} />
@@ -71,12 +77,12 @@ function PartyRow({ party, onPress }: { party: PartySummary; onPress: () => void
           <View
             style={[
               styles.miniFill,
-              { width: `${ratio * 100}%`, backgroundColor: colors.pillar[party.pillar] },
+              { width: `${ratio * 100}%`, backgroundColor: pillarInk(party.pillar) },
             ]}
           />
         </View>
         <Txt variant="caption" color={colors.inkSoft}>
-          {STATUS_TEXT[party.status]} · {party.done_count}/{party.member_count} done · {party.xp_reward} XP
+          {STATUS_TEXT[party.status]} · {doneCount} · {party.xp_reward} XP
         </Txt>
       </View>
     </Pressable>
@@ -84,6 +90,8 @@ function PartyRow({ party, onPress }: { party: PartySummary; onPress: () => void
 }
 
 export function PartyQuestsScreen({ navigation }: Props) {
+  const { t } = useTranslation();
+  const inputText = useInputText();
   useTheme();
   const toast = useToast();
   const parties = useMyParties();
@@ -120,22 +128,28 @@ export function PartyQuestsScreen({ navigation }: Props) {
 
   return (
     <Screen scroll keyboardAvoiding>
-      <Txt variant="title">Party quests</Txt>
-      <Txt variant="body" color={colors.inkSoft} style={styles.lead}>
-        Do one quest together with friends. When everyone has done their part, you all get the
-        XP.
+      {/* The navigation bar already shows the screen title. */}
+      <Txt variant="body" style={styles.lead}>
+        {t('party.lead')}
       </Txt>
 
       <Txt variant="heading" style={styles.section}>
-        Your parties
+        {t('party.yourParties')}
       </Txt>
       {parties.isLoading ? (
-        <Skeleton height={72} />
-      ) : (parties.data ?? []).length === 0 ? (
-        <EmptyState title="No parties yet" body="Start one below and invite your friends." />
+        <Skeleton height={72} borderRadius={radius.card} />
+      ) : parties.data === undefined ? (
+        <StateCard
+          title={t('party.couldNotLoadParties')}
+          body={t('friends.checkYourConnectionAnd')}
+          action={t('common.retry')}
+          onAction={() => void parties.refetch()}
+        />
+      ) : parties.data.length === 0 ? (
+        <StateCard title={t('party.noParties')} body={t('party.startBelow')} />
       ) : (
         <Card padded={false}>
-          {(parties.data ?? []).map((p) => (
+          {parties.data.map((p) => (
             <PartyRow
               key={p.id}
               party={p}
@@ -146,10 +160,10 @@ export function PartyQuestsScreen({ navigation }: Props) {
       )}
 
       <Txt variant="heading" style={styles.section}>
-        Start a party
+        {t('party.startParty')}
       </Txt>
       <Card>
-        <Txt variant="label">Pillar</Txt>
+        <Txt variant="label">{t('party.pillar')}</Txt>
         <View style={styles.chips}>
           {PILLARS.map((p) => (
             <Chip
@@ -157,58 +171,62 @@ export function PartyQuestsScreen({ navigation }: Props) {
               label={PILLAR_LABELS[p]}
               selected={pillar === p}
               onPress={() => setPillar(p)}
-              dotColor={colors.pillar[p]}
+              dotColor={pillarInk(p)}
             />
           ))}
         </View>
 
         <Txt variant="label" style={styles.fieldLabel}>
-          The quest
+          {t('party.theQuest')}
         </Txt>
         <TextInput
-          style={[styles.input, styles.multiline]}
+          style={[styles.input, styles.multiline, inputText]}
           value={description}
           editable={!create.isPending}
           onChangeText={(text) => {
             create.startNewDraftAfterSuccess();
             setDescription(text.slice(0, DESCRIPTION_MAX));
           }}
-          placeholder="Walk 5 km after work"
-          placeholderTextColor={colors.inkFaint}
+          placeholder={t('party.questExample')}
+          placeholderTextColor={colors.inkSoft}
           multiline
           maxLength={DESCRIPTION_MAX}
-          accessibilityLabel="Party quest description"
+          accessibilityLabel={t('party.questDescription')}
         />
-        <Txt variant="caption" color={colors.inkFaint} align="right">
-          {trimmed.length}/{DESCRIPTION_MAX}
-        </Txt>
+        <View style={styles.counter}>
+          <Txt variant="caption">{`${trimmed.length}/${DESCRIPTION_MAX}`}</Txt>
+        </View>
 
-        <Txt variant="label" style={styles.fieldLabel}>
-          Difficulty · XP each
-        </Txt>
+        {/* The XP stands here: beside a word it does not fit in a segment. */}
+        <View style={[styles.fieldLabel, styles.labelRow]}>
+          <Txt variant="label">{t('party.difficulty')}</Txt>
+          <Txt variant="caption" color={colors.ink}>
+            {t('party.xpEach', { count: PARTY_XP[difficulty] })}
+          </Txt>
+        </View>
         <SegmentedControl options={DIFFICULTIES} value={difficulty} onChange={setDifficulty} />
 
         <Txt variant="label" style={styles.fieldLabel}>
-          Party size
+          {t('party.size')}
         </Txt>
         <View style={styles.stepper}>
           <Pressable
             onPress={() => setSize((s) => Math.max(PARTY_SIZE_MIN, s - 1))}
             disabled={size <= PARTY_SIZE_MIN}
             accessibilityRole="button"
-            accessibilityLabel="Fewer people"
+            accessibilityLabel={t('party.fewerPeople')}
             style={styles.stepButton}
           >
             <Txt variant="heading">−</Txt>
           </Pressable>
           <Txt variant="bodySemi" accessibilityLiveRegion="polite">
-            Up to {size} people
+            {t('party.upTo', { count: size })}
           </Txt>
           <Pressable
             onPress={() => setSize((s) => Math.min(PARTY_SIZE_MAX, s + 1))}
             disabled={size >= PARTY_SIZE_MAX}
             accessibilityRole="button"
-            accessibilityLabel="More people"
+            accessibilityLabel={t('party.morePeople')}
             style={styles.stepButton}
           >
             <Txt variant="heading">+</Txt>
@@ -216,33 +234,33 @@ export function PartyQuestsScreen({ navigation }: Props) {
         </View>
 
         <Button
-          title="Start party and invite"
+          title={t('party.startAndInvite')}
           onPress={startParty}
           disabled={!canStart}
           loading={create.isPending}
           style={styles.startButton}
         />
-        <Txt variant="caption" color={colors.inkFaint}>
-          Only your friends can join with the link. The party lasts 24 hours.
+        <Txt variant="caption">
+          {t('party.rules')}
         </Txt>
       </Card>
 
       <Txt variant="heading" style={styles.section}>
-        Have a party code?
+        {t('party.haveCode')}
       </Txt>
       <View style={styles.codeRow}>
         <TextInput
           style={[styles.input, styles.codeInput]}
           value={code}
-          onChangeText={(t) => setCode(t.toUpperCase())}
+          onChangeText={(text) => setCode(text.toUpperCase())}
           placeholder="A1B2C3D4E5"
-          placeholderTextColor={colors.inkFaint}
+          placeholderTextColor={colors.inkSoft}
           autoCapitalize="characters"
           autoCorrect={false}
-          accessibilityLabel="Party code"
+          accessibilityLabel={t('party.code')}
         />
         <Button
-          title="Open"
+          title={t('party.open')}
           onPress={() => navigation.navigate('PartyInvite', { code: code.trim() })}
           disabled={code.trim().length < 6}
         />
@@ -253,7 +271,7 @@ export function PartyQuestsScreen({ navigation }: Props) {
 
 const styles = themed(() =>
   StyleSheet.create({
-    lead: { marginTop: spacing.xs },
+    lead: { marginTop: spacing.lg },
     section: { marginTop: spacing.xl, marginBottom: spacing.sm },
     row: {
       flexDirection: 'row',
@@ -275,6 +293,14 @@ const styles = themed(() =>
     miniFill: { height: '100%', borderRadius: radius.pill },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
     fieldLabel: { marginTop: spacing.lg, marginBottom: spacing.sm },
+    counter: { alignItems: 'flex-end', marginTop: spacing.xs },
+    labelRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      columnGap: spacing.sm,
+    },
     input: {
       borderWidth: borderWidth.hairline,
       borderColor: colors.line,

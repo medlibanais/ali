@@ -151,14 +151,14 @@ export function QuestRow({
             block && { backgroundColor: tileInk, borderColor: tileInk },
           ]}
         />
-      ) : (
+      ) : onComplete ? (
         <View
           style={[
             styles.check,
             block && { borderColor: tileInk, backgroundColor: 'transparent' },
           ]}
         />
-      )}
+      ) : null}
       <View style={styles.body}>
         <Txt
           variant="bodySemi"
@@ -180,20 +180,9 @@ export function QuestRow({
               : DIFFICULTY_LABELS[quest.difficulty]}
             {quest.time_estimate_minutes ? ` · ${t('questRow.minutes', { count: quest.time_estimate_minutes })}` : ''}
           </Txt>
-          {quest.is_ai_generated && slim ? (
+          {quest.is_ai_generated ? (
             <View accessible accessibilityLabel={t('questRow.coachPick')} style={styles.coachMark}>
-              <SparklesGlyph size={12} color={accentInk()} />
-            </View>
-          ) : quest.is_ai_generated ? (
-            <View style={[styles.coachTag, block && { backgroundColor: withAlpha(tileInk, 0.12) }]}>
-              <SparklesGlyph size={12} color={block ? tileInk : colors.accent} />
-              <Txt
-                variant="caption"
-                color={block ? tileInk : colors.accent}
-                style={styles.coachText}
-              >
-                {t('questRow.coachPick')}
-              </Txt>
+              <SparklesGlyph size={12} color={block ? tileInk : accentInk()} />
             </View>
           ) : null}
           {dimmed ? (
@@ -279,20 +268,6 @@ const styles = themed(() =>
       flexShrink: 1,
       fontSize: 13,
       lineHeight: 18,
-    },
-    coachTag: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginStart: spacing.sm,
-      paddingHorizontal: spacing.sm - 1,
-      paddingVertical: 1,
-      borderRadius: radius.pill,
-      backgroundColor: withAlpha(colors.accent, 0.12),
-    },
-    coachText: {
-      fontSize: 12,
-      lineHeight: 16,
-      marginStart: 4,
     },
     xpPill: {
       flexDirection: 'row',

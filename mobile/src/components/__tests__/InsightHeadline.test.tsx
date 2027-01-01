@@ -6,7 +6,7 @@ import { StyleSheet, View, type TextStyle } from 'react-native';
 import TestRenderer, { act, type ReactTestInstance } from 'react-test-renderer';
 import i18n from '../../i18n';
 import { clearSeen, markSeen } from '../../lib/motionRecipes';
-import { colors } from '../../theme/tokens';
+import { accentInk, colors } from '../../theme/tokens';
 import InsightHeadline, { type InsightHeadlineProps } from '../InsightHeadline';
 import Txt from '../Txt';
 
@@ -67,7 +67,7 @@ describe('InsightHeadline', () => {
     const root = show();
     expect(layers(root)).toHaveLength(0);
     expect(textOf(headline(root))).toBe('Led by Health. Go on');
-    const accent = headline(root).findAll((n) => typeof n.type === 'string' && colorOf(n) === colors.accent);
+    const accent = headline(root).findAll((n) => typeof n.type === 'string' && colorOf(n) === accentInk());
     expect(accent.map(textOf)).toEqual(['Health']);
   });
 

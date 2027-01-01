@@ -35,7 +35,8 @@ import {
   type HeatCell,
   type XpDay,
 } from '../../features/analytics/yearHeatmap';
-import { colors, mix, radius, spacing, themed } from '../../theme/tokens';
+import { growBar, itemDelay, markSeen, visitOf } from '../../lib/motionRecipes';
+import { accentInk, colors, mix, radius, spacing, themed } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
 
 const CELL = 12;
@@ -47,8 +48,7 @@ const MONTH_H = 16;
 const LABEL_W = 30;
 const TIP_W = 150;
 const TIP_H = 44;
-const STAGGER_MS = 14;
-const COLUMN_MS = 360;
+const REVEAL_KEY = 'insights.year';
 const useNative = Platform.OS !== 'web';
 
 export interface YearHeatmapProps {
@@ -209,16 +209,18 @@ export function YearHeatmap({ days, today }: YearHeatmapProps) {
       .catch(() => false)
       .then((reduce) => {
         if (cancelled) return;
-        if (reduce) {
+        const form = growBar[visitOf(REVEAL_KEY, reduce)];
+        markSeen(REVEAL_KEY);
+        if (form.duration <= 0) {
           progress.forEach((v) => v.setValue(1));
           return;
         }
         anim = Animated.stagger(
-          STAGGER_MS,
+          itemDelay(form, 1, progress.length),
           [...progress].reverse().map((v) =>
             Animated.timing(v, {
               toValue: 1,
-              duration: COLUMN_MS,
+              duration: form.duration,
               easing: Easing.out(Easing.cubic),
               useNativeDriver: useNative,
             }),
@@ -334,7 +336,7 @@ export function YearHeatmap({ days, today }: YearHeatmapProps) {
                 </Txt>
                 <Txt
                   variant="bodySemi"
-                  color={selected.xp > 0 ? colors.accent : colors.ink}
+                  color={selected.xp > 0 ? accentInk() : colors.ink}
                   numberOfLines={1}
                 >
                   {selected.xp > 0 ? t('charts.heatEarned', { xp: selected.xp.toLocaleString(appLocale()) }) : t('charts.heatNone')}

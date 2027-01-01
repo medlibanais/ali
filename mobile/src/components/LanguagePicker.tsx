@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { LANGUAGE_OPTIONS, Language } from '../i18n/languages';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { setLanguage } from '../store/slices/languageSlice';
-import { colors, radius, spacing, themed } from '../theme/tokens';
+import { accentInk, colors, radius, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import { CheckGlyph } from './icons';
 import Txt from './Txt';
@@ -45,7 +45,7 @@ export function LanguagePicker() {
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
           >
             <View style={styles.text}>
-              <Txt variant="bodySemi" color={selected ? colors.accent : colors.ink}>
+              <Txt variant="bodySemi" color={selected ? accentInk() : colors.ink}>
                 {option.nativeName}
               </Txt>
               {option.nativeName !== translated ? (

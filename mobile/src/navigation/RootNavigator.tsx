@@ -206,17 +206,17 @@ function AppNavigator() {
       <AppStack.Screen
         name="PartyQuests"
         component={PartyQuestsScreen}
-        options={{ title: 'Party quests' }}
+        options={{ title: t('friends.partyQuests') }}
       />
       <AppStack.Screen
         name="PartyQuest"
         component={PartyQuestScreen}
-        options={{ title: 'Party' }}
+        options={{ title: t('nav.party') }}
       />
       <AppStack.Screen
         name="PartyInvite"
         component={PartyInviteScreen}
-        options={{ title: 'Party invite' }}
+        options={{ title: t('nav.partyInvite') }}
       />
     </AppStack.Navigator>
   );

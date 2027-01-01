@@ -46,7 +46,7 @@ import { localDateOf } from '../lib/offlineQueue';
 import ShareStorySheet from '../features/share/ShareStorySheet';
 import { titleForLevel } from '../lib/levels';
 import { useAppSelector } from '../store/hooks';
-import { colors, PILLAR_LABELS, layout, radius, spacing, withAlpha, pillarInk } from '../theme/tokens';
+import { accentInk, goldInk, colors, PILLAR_LABELS, layout, radius, spacing, withAlpha, pillarInk } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 type Period = 'week' | 'month';
@@ -113,7 +113,7 @@ function Headline({ s, period }: { s: PeriodSummary; period: Period }) {
               { backgroundColor: withAlpha(up ? colors.accent : colors.danger, 0.12) },
             ]}
           >
-            <Txt variant="bodySemi" color={up ? colors.accent : colors.danger}>
+            <Txt variant="bodySemi" color={up ? accentInk() : colors.danger}>
               {t('insights.vsLast', { arrow: up ? '▲' : '▼', diff: Math.abs(diff), context: period })}
             </Txt>
           </View>
@@ -244,7 +244,7 @@ function InsightRow({ insight }: { insight: PatternInsight }) {
       </View>
       <View style={styles.insightText}>
         <Txt variant="bodySemi">{insight.observation}</Txt>
-        <Txt variant="body" color={colors.accent} style={styles.insightSuggestion}>
+        <Txt variant="body" color={accentInk()} style={styles.insightSuggestion}>
           {insight.suggestion}
         </Txt>
       </View>
@@ -346,7 +346,7 @@ function Momentum({ streak, best, level }: { streak: number; best: number; level
       style={styles.card}
     >
       <View style={styles.statsRow}>
-        <Stat value={`${streak}`} label={t('insights.dayStreak')} color={colors.gold} />
+        <Stat value={`${streak}`} label={t('insights.dayStreak')} color={goldInk()} />
         <View style={[styles.statDivider, { backgroundColor: colors.line }]} />
         <Stat value={`${best}`} label={t('insights.bestStreak')} />
         <View style={[styles.statDivider, { backgroundColor: colors.line }]} />
@@ -418,7 +418,7 @@ export function InsightsScreen() {
             { borderColor: colors.accent, opacity: pressed ? 0.7 : 1 },
           ]}
         >
-          <Txt variant="bodySemi" color={colors.accent}>
+          <Txt variant="bodySemi" color={accentInk()}>
             {t('insights.share')}
           </Txt>
         </Pressable>
@@ -466,7 +466,7 @@ export function InsightsScreen() {
                   <Txt variant="body" color={colors.inkSoft} style={styles.coachBody}>
                     {insight.insight}
                   </Txt>
-                  <Txt variant="body" color={colors.accent}>
+                  <Txt variant="body" color={accentInk()}>
                     {insight.suggestion}
                   </Txt>
                   {i < coach.length - 1 ? <Hairline style={styles.coachRule} /> : null}

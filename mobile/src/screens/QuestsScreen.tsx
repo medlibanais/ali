@@ -1,16 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import i18n from '../i18n';
+import { isRtlLanguage } from '../i18n/languages';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import { BottomTabBarHeightContext, type BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { useIsFocused, type CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Chip from '../components/Chip';
-import EmptyState from '../components/EmptyState';
 import QuestRow from '../components/QuestRow';
 import Screen from '../components/Screen';
-import Skeleton from '../components/Skeleton';
+import Skeleton, { SkeletonGroup } from '../components/Skeleton';
+import StateCard from '../components/StateCard';
 import Txt from '../components/Txt';
 import { ChevronGlyph } from '../components/icons';
 import { QuestSearchBar, QuestSearchResults } from '../features/questSearch/QuestSearch';
@@ -19,15 +20,20 @@ import type { Quest } from '../api/types';
 import type { AppStackParamList, MainTabParamList } from '../navigation/types';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { fetchDailyQuests } from '../store/slices/questsSlice';
-import { layout,
+import {
   colors,
+  glassColors,
+  isDarkPalette,
+  layout,
   PILLAR_LABELS,
   PILLARS,
   Pillar,
-  pillarPastels,
+  pillarInk,
   radius,
+  softSurface,
   spacing,
   themed,
+  withAlpha,
 } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
@@ -49,20 +55,19 @@ const FILTER_OPTIONS: { value: Filter; label: string }[] = [
 
 function QuestsSkeleton() {
   return (
-    <View style={styles.skeletonWrap}>
-      <Skeleton height={40} style={styles.skeletonBlock} />
-      <Skeleton height={64} style={styles.skeletonBlock} />
-      <Skeleton height={64} style={styles.skeletonBlock} />
-      <Skeleton height={64} style={styles.skeletonBlock} />
-      <Skeleton height={64} style={styles.skeletonBlock} />
-      <Skeleton height={64} style={styles.skeletonBlock} />
-    </View>
+    <SkeletonGroup>
+      <Skeleton height={layout.touch} borderRadius={radius.pill} style={styles.skeletonChips} />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <Skeleton key={i} height={ESTIMATED_ROW - spacing.md} borderRadius={radius.card} style={styles.skeletonRow} />
+      ))}
+    </SkeletonGroup>
   );
 }
 
 type Row =
   | { type: 'open'; quest: Quest }
-  | { type: 'empty' }
+  /** unassigned: the day has no quests at all, so nothing was finished. */
+  | { type: 'empty'; unassigned: boolean }
   | { type: 'doneHeader'; count: number }
   | { type: 'done'; quest: Quest };
 
@@ -76,7 +81,7 @@ const rowType = (row: Row): Row['type'] => row.type;
 const ESTIMATED_ROW = 76;
 
 export function QuestsScreen({ navigation }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n: { language } } = useTranslation();
   useTheme();
   const dispatch = useAppDispatch();
   // Each pick is its own subscription: undoing a quest elsewhere does not
@@ -84,6 +89,7 @@ export function QuestsScreen({ navigation }: Props) {
   const quests = useAppSelector((state) => state.quests.quests);
   const loading = useAppSelector((state) => state.quests.loading);
   const date = useAppSelector((state) => state.quests.date);
+  const error = useAppSelector((state) => state.quests.error);
   const [filter, setFilter] = useState<Filter>('all');
   const [completedOpen, setCompletedOpen] = useState(false);
   const [searchText, setSearchText] = useState('');
@@ -91,13 +97,21 @@ export function QuestsScreen({ navigation }: Props) {
   const search = useQuestSearch(isFocused ? searchText : '');
   const searchActive = searchText.trim().length > 0;
 
-  useEffect(() => {
-    if (date === null) {
-      dispatch(fetchDailyQuests(undefined));
-    }
-  }, [dispatch, date]);
+  // Rows pass under the floating dock, and the last one stops above it.
+  const dock = (useContext(BottomTabBarHeightContext) ?? 0) + spacing.lg;
 
-  const initialLoading = loading && date === null;
+  const load = useCallback(() => {
+    dispatch(fetchDailyQuests(undefined));
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (date === null) load();
+  }, [load, date]);
+
+  // Only the first load decides these: a failed tick or skip also sets
+  // `error`, and then the list is still right.
+  const loadFailed = date === null && !loading && error !== null;
+  const initialLoading = !loadFailed && (date === null || (loading && quests.length === 0));
 
   const summary = useMemo(() => {
     const dayQuests = quests.filter((q) => !q.skipped);
@@ -126,7 +140,7 @@ export function QuestsScreen({ navigation }: Props) {
     );
     const out: Row[] = visible.length
       ? visible.map((quest) => ({ type: 'open', quest }))
-      : [{ type: 'empty' }];
+      : [{ type: 'empty', unassigned: quests.length === 0 }];
     if (done.length > 0) {
       out.push({ type: 'doneHeader', count: done.length });
       if (completedOpen) for (const quest of done) out.push({ type: 'done', quest });
@@ -140,6 +154,8 @@ export function QuestsScreen({ navigation }: Props) {
     [navigation],
   );
   const toggleCompleted = useCallback(() => setCompletedOpen((open) => !open), []);
+  // In Arabic the chevron is mirrored, so the same turn points the other way.
+  const chevronTurnsBack = completedOpen !== isRtlLanguage(language);
   const showPillarLabel = filter === 'all';
 
   const renderItem = useCallback(
@@ -152,14 +168,14 @@ export function QuestsScreen({ navigation }: Props) {
         case 'done':
           return <QuestRow quest={item.quest} />;
         case 'empty':
-          return (
-            <EmptyState
-              title={
-                filter === 'all'
-                  ? t('quests.nothingLeftToDo')
-                  : t('quests.noQuestsLeftToday', { pillar: PILLAR_LABELS[filter as Pillar].toLowerCase() })
-              }
-              body={t('quests.everythingInThisView')}
+          if (item.unassigned) {
+            return <StateCard title={t('quests.noneToday')} action={t('common.retry')} onAction={load} />;
+          }
+          return filter === 'all' ? (
+            <StateCard title={t('quests.nothingLeftToDo')} body={t('quests.everythingInThisView')} />
+          ) : (
+            <StateCard
+              title={t('quests.noQuestsLeftToday', { pillar: PILLAR_LABELS[filter].toLowerCase() })}
             />
           );
         case 'doneHeader':
@@ -172,43 +188,43 @@ export function QuestsScreen({ navigation }: Props) {
                 onPress={toggleCompleted}
                 style={({ pressed }) => [styles.completedHeader, pressed && styles.pressed]}
               >
-                <Txt variant="bodySemi" color={colors.inkSoft}>
+                <Txt variant="bodySemi" style={styles.completedLabel}>
                   {t('quests.completed', { length: item.count })}
                 </Txt>
-                <View style={completedOpen ? styles.chevronUp : styles.chevronDown}>
-                  <ChevronGlyph />
+                <View style={chevronTurnsBack ? styles.turnBack : styles.turn}>
+                  <ChevronGlyph color={colors.inkSoft} />
                 </View>
               </Pressable>
             </View>
           );
       }
     },
-    [openQuest, showPillarLabel, filter, completedOpen, toggleCompleted, t],
+    [openQuest, showPillarLabel, filter, completedOpen, chevronTurnsBack, toggleCompleted, load, t],
   );
 
   // Fixed above the list, so the search field keeps focus while the body
   // below switches between the list, the skeleton and search results.
   const top = (
     <View style={styles.padded}>
-      <Txt variant="caption" color={colors.inkSoft} style={styles.kicker}>
-        {t('quests.ofDoneXpLeft', { doneCount: summary.doneCount, length: summary.total, xpLeft: summary.xpLeft })}
-      </Txt>
-      <Txt variant="title" style={styles.title}>
+      <Txt variant="title" accessibilityRole="header" style={styles.title}>
         {t('quests.todaySQuests')}
       </Txt>
-      <View style={styles.progressTrack}>
-        {summary.shares.map(({ pillar, share }) =>
-          share > 0 ? (
-            <View
-              key={pillar}
-              style={{ flex: share, backgroundColor: pillarPastels(pillar).base }}
-            />
-          ) : null,
-        )}
-        <View
-          style={{ flex: Math.max(0.0001, 1 - summary.doneCount / Math.max(1, summary.total)) }}
-        />
-      </View>
+      {summary.total > 0 ? (
+        <>
+          {/* Full ink: the sky behind it is too bright for the soft grey. */}
+          <Txt variant="caption" color={colors.ink} style={styles.facts}>
+            {t('quests.ofDoneXpLeft', { doneCount: summary.doneCount, length: summary.total, xpLeft: summary.xpLeft })}
+          </Txt>
+          <View style={styles.progressTrack} importantForAccessibility="no-hide-descendants">
+            {summary.shares.map(({ pillar, share }) =>
+              share > 0 ? (
+                <View key={pillar} style={{ flex: share, backgroundColor: pillarInk(pillar) }} />
+              ) : null,
+            )}
+            <View style={{ flex: Math.max(0.0001, 1 - summary.doneCount / summary.total) }} />
+          </View>
+        </>
+      ) : null}
       <QuestSearchBar
         value={searchText}
         onChangeText={setSearchText}
@@ -230,23 +246,27 @@ export function QuestsScreen({ navigation }: Props) {
           label={option.label}
           selected={filter === option.value}
           onPress={() => setFilter(option.value)}
-          dotColor={option.value === 'all' ? undefined : pillarPastels(option.value).base}
+          dotColor={option.value === 'all' ? undefined : pillarInk(option.value)}
         />
       ))}
     </ScrollView>
   );
 
   return (
-    <Screen padded={false}>
+    <Screen padded={false} contentStyle={styles.toBottom}>
       {top}
       {searchActive ? (
         <ScrollView
-          contentContainerStyle={styles.padded}
+          contentContainerStyle={[styles.padded, { paddingBottom: dock }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           <QuestSearchResults search={search} />
         </ScrollView>
+      ) : loadFailed ? (
+        <View style={styles.padded}>
+          <StateCard title={error} action={t('common.retry')} onAction={load} />
+        </View>
       ) : initialLoading ? (
         <View style={styles.padded}>
           <QuestsSkeleton />
@@ -262,7 +282,7 @@ export function QuestsScreen({ navigation }: Props) {
           estimatedItemSize={ESTIMATED_ROW}
           extraData={completedOpen}
           ListHeaderComponent={chips}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={{ paddingHorizontal: layout.screen, paddingBottom: dock }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         />
@@ -272,20 +292,21 @@ export function QuestsScreen({ navigation }: Props) {
 }
 
 const styles = themed(() => StyleSheet.create({
-  kicker: {
-    marginTop: spacing.lg,
-  },
   title: {
-    marginTop: 2,
+    marginTop: spacing.lg,
+    marginBottom: spacing.md,
+  },
+  facts: {
+    marginTop: -spacing.sm,
   },
   progressTrack: {
     flexDirection: 'row',
-    height: 8,
-    borderRadius: 4,
+    height: 6,
+    borderRadius: radius.pill,
     overflow: 'hidden',
-    marginTop: spacing.md,
+    marginTop: spacing.sm,
     marginBottom: spacing.lg,
-    backgroundColor: colors.paperAlt,
+    backgroundColor: withAlpha(colors.ink, 0.16),
   },
   // flexGrow 0: inside the screen's flexGrow column a horizontal
   // ScrollView otherwise grows to fill the height, stretching the chips.
@@ -297,10 +318,8 @@ const styles = themed(() => StyleSheet.create({
   padded: {
     paddingHorizontal: layout.screen,
   },
-  // FlashList only takes padding here; the tab bar floats over the end.
-  listContent: {
-    paddingHorizontal: layout.screen,
-    paddingBottom: spacing.lg,
+  toBottom: {
+    paddingBottom: 0,
   },
   filterContent: {
     paddingHorizontal: layout.screen,
@@ -314,25 +333,32 @@ const styles = themed(() => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: spacing.md,
+    gap: spacing.sm,
+    minHeight: layout.touch,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
-    borderRadius: radius.lg,
-    backgroundColor: colors.paperAlt,
+    ...softSurface(1),
+    // Android draws elevation as a grey box behind a see-through fill.
+    ...(isDarkPalette() ? { elevation: 0 } : null),
+    borderRadius: radius.card,
     marginBottom: spacing.md,
   },
-  chevronUp: {
+  completedLabel: {
+    flexShrink: 1,
+  },
+  turnBack: {
     transform: [{ rotate: '-90deg' }],
   },
-  chevronDown: {
+  turn: {
     transform: [{ rotate: '90deg' }],
   },
   pressed: {
-    opacity: 0.96,
+    backgroundColor: glassColors().pressed,
   },
-  skeletonWrap: {
-    marginTop: spacing.sm,
+  skeletonChips: {
+    marginBottom: spacing.lg + spacing.xs,
   },
-  skeletonBlock: {
+  skeletonRow: {
     marginBottom: spacing.md,
   },
 }));

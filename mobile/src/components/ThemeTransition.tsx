@@ -8,11 +8,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
+import { DURATION } from '../lib/motion';
 import { getColors } from '../theme/tokens';
 import { registerThemeTransition } from '../theme/transition';
 import { useTheme } from '../theme/useTheme';
-
-const FADE_MS = 360;
 
 interface Snapshot {
   /** Picture of the old theme (Android). Null on web: a solid veil instead. */
@@ -88,7 +87,7 @@ export default function ThemeTransition({ children }: ThemeTransitionProps) {
     if (lastThemeId.current === theme.id) return;
     lastThemeId.current = theme.id;
     if (!snapshot) return;
-    opacity.value = withTiming(0, { duration: FADE_MS }, (finished) => {
+    opacity.value = withTiming(0, { duration: DURATION.max }, (finished) => {
       if (finished) runOnJS(clear)();
     });
   }, [theme.id, snapshot, opacity, clear]);

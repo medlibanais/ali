@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Txt from '../../components/Txt';
-import { borderWidth, colors, glassColors, layout, radius, spacing, themed } from '../../theme/tokens';
+import { goldInk, borderWidth, colors, glassColors, layout, radius, spacing, themed } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
 import { useDemo } from './useDemo';
 
@@ -25,7 +25,7 @@ export function DemoBadge() {
         style={styles.target}
       >
         <View style={styles.pill}>
-          <Txt variant="label" color={colors.gold}>
+          <Txt variant="label" color={goldInk()}>
             {t('demo.badge')}
           </Txt>
         </View>
@@ -44,7 +44,7 @@ const styles = themed(() =>
       paddingVertical: 2,
       borderRadius: radius.pill,
       borderWidth: borderWidth.hairline,
-      borderColor: colors.gold,
+      borderColor: goldInk(),
       backgroundColor: glassColors().tooltip,
     },
   }),

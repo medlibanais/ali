@@ -22,7 +22,7 @@ import { useToast } from '../../components/Toast';
 import Txt from '../../components/Txt';
 import { titleForLevel } from '../../lib/levels';
 import { useAppSelector } from '../../store/hooks';
-import { colors, radius, spacing } from '../../theme/tokens';
+import { accentInk, colors, radius, spacing } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
 import { useProgressStatus, useQuestsStatus } from '../dashboard/useDashboard';
 import { STORY_ASPECT, StoryCard, type StoryCardData } from './StoryCard';
@@ -103,7 +103,7 @@ export function ShareStorySheet({
         <View style={styles.header}>
           <Txt variant="heading">{t('shareStory.title')}</Txt>
           <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose} hitSlop={12}>
-            <Txt variant="bodySemi" color={colors.accent}>
+            <Txt variant="bodySemi" color={accentInk()}>
               {t('common.close')}
             </Txt>
           </Pressable>

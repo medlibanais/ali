@@ -1,40 +1,44 @@
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { MainTabParamList } from '../navigation/types';
 import { CoachTimePlanner } from '../features/planning/CoachTimePlanner';
 import { minutesFromCoachMessage } from '../features/planning/logic';
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import TypingDots from '../components/TypingDots';
-import i18n from '../i18n';
+import i18n, { appLocale } from '../i18n';
+import { isRtlLanguage } from '../i18n/languages';
 import { useTranslation } from 'react-i18next';
 import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
-import { Backdrop } from '../components/Backdrop';
+import Button from '../components/Button';
 import Chip from '../components/Chip';
+import GlassCard from '../components/GlassCard';
+import InsightHeadline from '../components/InsightHeadline';
 import ProfileAvatar from '../components/ProfileAvatar';
-import EmptyState from '../components/EmptyState';
-import { PressableScale } from '../components/Motion';
+import { FadeInUp, PressableScale } from '../components/Motion';
 import Screen from '../components/Screen';
-import Skeleton from '../components/Skeleton';
 import { ChatSkeleton } from '../components/ScreenSkeletons';
 import Txt from '../components/Txt';
 import { useToast } from '../components/Toast';
 import {
   ArrowUpGlyph,
+  ChevronGlyph,
+  CloseGlyph,
   ComposeGlyph,
   MicGlyph,
   ThumbDownGlyph,
   ThumbUpGlyph,
 } from '../components/icons';
 import type { ChatMessage } from '../api/types';
+import { isDemo } from '../lib/demoMode';
 import {
   mergeTranscript,
   useVoiceInput,
@@ -58,14 +62,20 @@ import {
   setMessageFeedback,
   startNewChat,
 } from '../store/slices/chatSlice';
+import { arabicFontFor } from '../theme/fonts';
 import {
+  accentInk,
+  borderWidth,
   colors,
   fonts,
+  isDarkPalette,
+  layout,
   radius,
   softShadow,
   softSurface,
   spacing,
   themed,
+  TYPE,
   withAlpha,
 } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
@@ -77,9 +87,6 @@ const DEFAULT_QUICK_REPLIES = (): string[] => [
   i18n.t('coach.motivateMe'),
   i18n.t('coach.whatShouldIDo'),
 ];
-
-/** Shown in the subtitle once the daily allowance runs low. */
-const LOW_REMAINING = LOW_MESSAGES_WARNING;
 
 /** Next local midnight, used only until the server has told us its reset. */
 function localMidnight(): number {
@@ -130,19 +137,39 @@ function formatTime(iso: string): string {
   return `${hh}:${mm}`;
 }
 
-/** Two soft color washes behind the chat, as in the Figma Coach frame. */
-function CoachBackdrop() {
-  const { height } = useWindowDimensions();
-  return (
-    <Backdrop
-      height={height}
-      blobs={[
-        { x: 0.05, y: 130, r: 230, color: colors.accent, strength: 0.14 },
-        { x: 0.98, y: height * 0.7, r: 240, color: colors.pillar.spirituality, strength: 0.14 },
-      ]}
-    />
-  );
+/** A pause this long starts a new stretch of the chat, which gets a time. */
+const STAMP_GAP_MS = 60 * 60 * 1000;
+
+/** Ids of the messages that open a new stretch (oldest message first). */
+function stampedIds(messages: ChatMessage[]): Set<string> {
+  const ids = new Set<string>();
+  let last: number | null = null;
+  for (const message of messages) {
+    const at = Date.parse(message.timestamp);
+    if (!Number.isFinite(at)) continue;
+    if (
+      last === null ||
+      at - last > STAMP_GAP_MS ||
+      new Date(at).toDateString() !== new Date(last).toDateString()
+    ) {
+      ids.add(message.id);
+    }
+    last = at;
+  }
+  return ids;
 }
+
+/** "14:05" today, "Jan 3 · 14:05" on any other day. */
+function formatStamp(iso: string): string {
+  const d = new Date(iso);
+  if (d.toDateString() === new Date().toDateString()) return formatTime(iso);
+  const day = d.toLocaleDateString(appLocale(), { month: 'short', day: 'numeric' });
+  return `${day} · ${formatTime(iso)}`;
+}
+
+/** Messages can be in another language than the app. Android works this out
+ *  by itself; the browser has to be told. */
+const autoDir = Platform.OS === 'web' ? ({ dir: 'auto' } as object) : null;
 
 /** The reply being written: dots first, then the words as they arrive. */
 const StreamingBubble = React.memo(function StreamingBubble({
@@ -153,30 +180,27 @@ const StreamingBubble = React.memo(function StreamingBubble({
   phase: 'waiting' | 'streaming' | 'reconnecting';
 }) {
   const { t } = useTranslation();
-  const reconnecting = phase === 'reconnecting';
   return (
     <View style={[styles.bubbleRow, styles.coachRow]}>
       <View style={styles.bubbleColumn}>
         <View
-          style={[styles.bubble, styles.coachBubble, !text && styles.typingBubble]}
+          style={[styles.bubble, styles.coachBubble]}
           accessibilityLabel={text ? undefined : t('coach.coachIsTyping')}
           accessibilityLiveRegion="polite"
         >
           {text ? (
-            <Txt variant="body" color={colors.ink} style={styles.bubbleText}>
+            <Txt variant="body" color={colors.ink} {...autoDir}>
               {text}
             </Txt>
           ) : (
             <TypingDots />
           )}
-        </View>
-        {reconnecting ? (
-          <View style={styles.metaRow} accessibilityRole="alert">
-            <Txt variant="caption" color={colors.inkSoft}>
+          {phase === 'reconnecting' ? (
+            <Txt variant="caption" color={colors.inkSoft} accessibilityRole="alert" style={styles.reconnecting}>
               {t('coach.reconnecting')}
             </Txt>
-          </View>
-        ) : null}
+          ) : null}
+        </View>
       </View>
     </View>
   );
@@ -198,17 +222,12 @@ function ThumbButton({
       accessibilityLabel={direction === 'up' ? t('coach.helpfulResponse') : t('coach.notHelpful')}
       accessibilityState={{ selected: active }}
       onPress={onPress}
-      hitSlop={8}
-      style={({ pressed }) => [
-        styles.thumbButton,
-        !active && styles.thumbIdle,
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
     >
       {direction === 'up' ? (
-        <ThumbUpGlyph size={17} color={active ? colors.accent : colors.inkSoft} />
+        <ThumbUpGlyph size={18} color={active ? accentInk() : colors.inkSoft} />
       ) : (
-        <ThumbDownGlyph size={17} color={active ? colors.danger : colors.inkSoft} />
+        <ThumbDownGlyph size={18} color={active ? colors.danger : colors.inkSoft} />
       )}
     </Pressable>
   );
@@ -216,79 +235,65 @@ function ThumbButton({
 
 const MessageBubble = memo(function MessageBubble({
   message,
+  stamped,
+  latest,
   onFeedback,
   onRegenerate,
   canRegenerate,
 }: {
   message: ChatMessage;
+  /** Shows when this stretch of the chat started. */
+  stamped: boolean;
+  /** The newest reply: the one that can be rated or asked again. */
+  latest: boolean;
   onFeedback: (messageId: string, feedback: -1 | 0 | 1) => void;
   onRegenerate: () => void;
   canRegenerate: boolean;
 }) {
   const { t } = useTranslation();
   const isUser = message.role === 'user';
-  const pending = isPendingMessage(message);
   const rateable = !isUser && !isLocalMessage(message);
   return (
-    <View
-      style={[
-        styles.bubbleRow,
-        isUser ? styles.userRow : styles.coachRow,
-        pending && styles.pendingRow,
-      ]}
-    >
-      <View style={[styles.bubbleColumn, isUser && styles.userColumn]}>
-        <View
-          style={[
-            styles.bubble,
-            isUser ? styles.userBubble : styles.coachBubble,
-          ]}
-        >
-          <Txt
-            variant="body"
-            color={isUser ? colors.onAccent : colors.ink}
-            style={styles.bubbleText}
-          >
-            {message.content}
+    <View style={styles.message}>
+      {stamped ? (
+        <View style={styles.stamp}>
+          <Txt variant="caption" color={colors.inkSoft}>
+            {formatStamp(message.timestamp)}
           </Txt>
         </View>
-        <View style={[styles.metaRow, isUser ? styles.metaRowUser : null]}>
-          <Txt variant="caption" color={colors.inkFaint} style={styles.metaTime}>
-            {formatTime(message.timestamp)}
-          </Txt>
-          {rateable ? (
-            <>
+      ) : null}
+      <View style={[styles.bubbleRow, isUser ? styles.userRow : styles.coachRow]}>
+        <View style={[styles.bubbleColumn, isUser && styles.userColumn]}>
+          <View style={[styles.bubble, isUser ? styles.userBubble : styles.coachBubble]}>
+            <Txt variant="body" color={isUser ? colors.onAccent : colors.ink} {...autoDir}>
+              {message.content}
+            </Txt>
+          </View>
+          {rateable && (latest || message.feedback !== 0) ? (
+            <View style={styles.actions}>
               <ThumbButton
                 direction="up"
                 active={message.feedback === 1}
-                onPress={() =>
-                  onFeedback(message.id, message.feedback === 1 ? 0 : 1)
-                }
+                onPress={() => onFeedback(message.id, message.feedback === 1 ? 0 : 1)}
               />
               <ThumbButton
                 direction="down"
                 active={message.feedback === -1}
-                onPress={() =>
-                  onFeedback(message.id, message.feedback === -1 ? 0 : -1)
-                }
+                onPress={() => onFeedback(message.id, message.feedback === -1 ? 0 : -1)}
               />
               {canRegenerate ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('coach.regenerateResponse')}
                   onPress={onRegenerate}
-                  hitSlop={8}
-                  style={({ pressed }) => [
-                    styles.regenerateButton,
-                    pressed && styles.pressed,
-                  ]}
+                  style={({ pressed }) => [styles.regenerateButton, pressed && styles.pressed]}
                 >
-                  <Txt variant="caption" color={colors.accent}>
+                  <Txt variant="caption" color={accentInk()}>
                     {t('coach.regenerate')}
                   </Txt>
                 </Pressable>
               ) : null}
-            </>
+            </View>
           ) : null}
         </View>
       </View>
@@ -296,21 +301,115 @@ const MessageBubble = memo(function MessageBubble({
   );
 });
 
+/** One short message above the field, with at most one thing to do about it. */
+function Notice({
+  text,
+  danger = false,
+  action,
+  onDismiss,
+  testID,
+}: {
+  text: string;
+  danger?: boolean;
+  action?: {
+    label: string;
+    accessibilityLabel: string;
+    onPress: () => void;
+    disabled: boolean;
+    testID?: string;
+  };
+  onDismiss?: () => void;
+  testID?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <FadeInUp>
+      <View
+        style={styles.notice}
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+        testID={testID}
+      >
+        <View style={styles.noticeTop}>
+          {danger ? <View style={styles.dangerDot} /> : null}
+          <Txt variant="body" color={colors.ink} style={styles.noticeText}>
+            {text}
+          </Txt>
+          {onDismiss ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('coach.dismissLabel')}
+              onPress={onDismiss}
+              style={({ pressed }) => [styles.iconButton, styles.dismiss, pressed && styles.pressed]}
+            >
+              <CloseGlyph size={18} color={colors.inkSoft} />
+            </Pressable>
+          ) : null}
+        </View>
+        {action ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={action.accessibilityLabel}
+            onPress={action.onPress}
+            disabled={action.disabled}
+            style={({ pressed }) => [styles.noticeAction, pressed && styles.pressed]}
+            testID={action.testID}
+          >
+            <Txt variant="bodySemi" color={accentInk()}>
+              {action.label}
+            </Txt>
+          </Pressable>
+        ) : null}
+      </View>
+    </FadeInUp>
+  );
+}
+
+/** An empty chat: what the coach is for, and questions to start with. */
+function StarterCard({ questions, onAsk }: { questions: string[]; onAsk: (question: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <FadeInUp revealKey="coach.starters">
+      <GlassCard variant="hero">
+        <InsightHeadline text={t('coach.emptyHeadline')} revealKey="coach.headline" />
+        <View style={styles.starters}>
+          {questions.map((question) => (
+            <PressableScale
+              key={question}
+              accessibilityRole="button"
+              accessibilityLabel={question}
+              onPress={() => onAsk(question)}
+              style={styles.starter}
+            >
+              <Txt variant="body" color={colors.ink} style={styles.starterText}>
+                {question}
+              </Txt>
+              <ChevronGlyph color={colors.inkSoft} />
+            </PressableScale>
+          ))}
+        </View>
+      </GlassCard>
+    </FadeInUp>
+  );
+}
+
 const messageKey = (m: ChatMessage): string => m.id;
 // User and coach bubbles have different layouts; recycle them separately.
 const messageType = (m: ChatMessage): ChatMessage['role'] => m.role;
-/** Typical bubble height incl. its feedback row, for FlashList's first layout. */
-const ESTIMATED_BUBBLE = 96;
+/** Typical height of a message, for FlashList's first layout. */
+const ESTIMATED_BUBBLE = 80;
 
 export function CoachScreen() {
   useTheme();
-  const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList>>();
+  const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList, 'Coach'>>();
+  const prompt = useRoute<RouteProp<MainTabParamList, 'Coach'>>().params?.prompt;
   const [planMinutes, setPlanMinutes] = useState<number | null>(null);
-  const { t } = useTranslation();
+  const { t, i18n: { language } } = useTranslation();
   const dispatch = useAppDispatch();
   const toast = useToast();
   const chat = useAppSelector((state) => state.chat);
   const profile = useAppSelector((state) => state.user.profile);
+  const online = useAppSelector((state) => state.sync.online);
   const [draft, setDraft] = useState('');
   // The running send; aborting it stops generating.
   const inFlight = useRef<{ abort: () => void } | null>(null);
@@ -322,6 +421,27 @@ export function CoachScreen() {
       setDraft(mergeTranscript(voiceBase.current, text, MESSAGE_MAX_LENGTH)),
     onError: (error) => toast.showToast({ message: VOICE_ERROR_MESSAGES[error] }),
   });
+
+  // Opened from another screen with a question: put it in the field, unsent.
+  // The param is cleared at once, so coming back to this tab never fills it in
+  // again and the same question can be handed over a second time.
+  const cancelVoice = useRef(voice.cancel);
+  cancelVoice.current = voice.cancel;
+  const prefilled = useRef('');
+  useEffect(() => {
+    if (!prompt) return;
+    const before = prefilled.current;
+    const question = prompt.slice(0, MESSAGE_MAX_LENGTH);
+    prefilled.current = question;
+    cancelVoice.current();
+    // Keeps what the person typed, but not an untouched earlier question.
+    setDraft((typed) =>
+      typed.trim() && typed !== before
+        ? mergeTranscript(typed, question, MESSAGE_MAX_LENGTH)
+        : question,
+    );
+    navigation.setParams({ prompt: undefined });
+  }, [prompt, navigation]);
 
   // Load the chat, then pick up a message that was still waiting for its
   // reply when the app lost signal or was closed (asks the server, never
@@ -456,51 +576,54 @@ export function CoachScreen() {
     [dispatch],
   );
   const canRegenerateLast = Boolean(lastUserMessage);
+  const stamps = useMemo(() => stampedIds(chat.messages), [chat.messages]);
   const renderMessage = useCallback(
     ({ item }: ListRenderItemInfo<ChatMessage>) => (
       <MessageBubble
         message={item}
+        stamped={stamps.has(item.id)}
+        latest={item.id === lastAssistantId}
         onFeedback={onFeedback}
         onRegenerate={onRegenerate}
         canRegenerate={item.id === lastAssistantId && canRegenerateLast}
       />
     ),
-    [onFeedback, onRegenerate, lastAssistantId, canRegenerateLast],
+    [onFeedback, onRegenerate, lastAssistantId, canRegenerateLast, stamps],
   );
 
-  const subtitle = chat.rateLimitedMessage || remaining <= 0
-    ? t('coach.restingUntilMidnight')
-    : remaining <= LOW_REMAINING
-      ? t('coach.leftToday', { count: remaining })
-      : t('coach.yourCoachKnowsYour');
-
-  const context = chat.contextUsed;
-  const contextLine = context
-    ? t('coach.levelTodayDayStreak', { level: context.user_level ?? '-', score: context.daily_score ?? '-', streak: context.streak ?? '-' })
-    : null;
+  // No chat could be opened at all: not the same as a chat without messages.
+  const noChat =
+    Boolean(chat.error) &&
+    !chat.failedText &&
+    !chat.conversationId &&
+    !hasMessages &&
+    !chat.streaming;
+  // Demo mode never has a chat on the server, so trying again cannot help.
+  const historyFailed = noChat && !isDemo();
+  const rtl = isRtlLanguage(language);
 
   return (
     <Screen padded={false} keyboardAvoiding>
-      <CoachBackdrop />
       <View style={styles.header}>
         <View style={styles.headerAvatar}>
           <ProfileAvatar profile={profile} size={52} animated={false} />
         </View>
         <View style={styles.headerText}>
-          <Txt variant="title" style={styles.headerTitle} numberOfLines={1}>
+          <Txt
+            variant="title"
+            accessibilityRole="header"
+            // The limit state needs the room for the last messages.
+            numberOfLines={limitReached ? 1 : 2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.6}
+          >
             {t('coach.futureYou')}
           </Txt>
-          <View style={styles.statusRow}>
-            <View
-              style={[
-                styles.statusDot,
-                remaining <= 0 && styles.statusDotResting,
-              ]}
-            />
-            <Txt variant="caption" color={colors.inkSoft} numberOfLines={1}>
-              {subtitle}
+          {!limitReached && remaining <= LOW_MESSAGES_WARNING ? (
+            <Txt variant="caption" color={colors.ink} accessibilityLiveRegion="polite">
+              {t('coach.youHaveLeft', { count: remaining })}
             </Txt>
-          </View>
+          ) : null}
         </View>
         <PressableScale
           accessibilityRole="button"
@@ -510,186 +633,182 @@ export function CoachScreen() {
           disabled={!canStartNewChat}
           onPress={newChat}
           pressedScale={0.9}
-          style={[styles.newChat, !canStartNewChat && styles.newChatDisabled]}
+          style={[styles.newChat, !canStartNewChat && styles.disabled]}
           testID="coach-new-chat"
         >
-          <ComposeGlyph color={colors.accent} />
+          <ComposeGlyph color={accentInk()} />
         </PressableScale>
       </View>
 
       {chat.loadingHistory ? (
         <ChatSkeleton />
-      ) : (
-        !hasMessages && !chat.streaming ? (
-          <View style={[styles.list, styles.emptyWrap]}>
-            <EmptyState
-              title={chat.conversationId ? t('coach.freshPage') : t('coach.noMessagesYet')}
-              body={t('coach.askYourFutureSelf')}
-            />
-          </View>
-        ) : (
-          // FlashList recycles bubble views as a long chat scrolls instead
-          // of keeping one mounted per message. Inverted: newest at the
-          // bottom, and the list starts there.
-          <View style={styles.list}>
-            <FlashList
-              ref={listRef}
-              data={orderedMessages}
-              keyExtractor={messageKey}
-              getItemType={messageType}
-              estimatedItemSize={ESTIMATED_BUBBLE}
-              renderItem={renderMessage}
-              extraData={lastAssistantId}
-              inverted
-              contentContainerStyle={styles.listContent}
-              keyboardShouldPersistTaps="handled"
-              // Inverted list: the footer renders at the top, above the oldest message.
-              ListFooterComponent={
-                hasMessages ? (
-                  <Txt
-                    variant="caption"
-                    color={colors.inkFaint}
-                    align="center"
-                    style={styles.dayLabel}
-                  >
-                    {contextLine ? t('coach.today', { contextLine }) : t('coach.today2')}
+      ) : historyFailed || (!hasMessages && !chat.streaming) ? (
+        // Scrolls: with the keyboard open a small phone has little room left.
+        <ScrollView
+          style={styles.list}
+          contentContainerStyle={styles.emptyContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {historyFailed ? (
+            <FadeInUp>
+              <GlassCard>
+                <View accessibilityRole="alert" accessibilityLiveRegion="polite">
+                  <Txt variant="heading">
+                    {online ? t('chatErrors.loadConversation') : t('chatErrors.offline')}
                   </Txt>
-                ) : null
-              }
-              ListHeaderComponent={
-                chat.streaming ? (
-                  <StreamingBubble text={chat.streaming.text} phase={chat.streaming.phase} />
-                ) : null
-              }
-            />
-          </View>
-        )
+                </View>
+                <Button
+                  title={t('coach.retry')}
+                  onPress={() => dispatch(fetchChatHistory())}
+                  style={styles.errorAction}
+                />
+              </GlassCard>
+            </FadeInUp>
+          ) : !limitReached ? (
+            <StarterCard questions={quickReplies} onAsk={(question) => send(question)} />
+          ) : null}
+        </ScrollView>
+      ) : (
+        // FlashList recycles bubble views as a long chat scrolls instead
+        // of keeping one mounted per message. Inverted: newest at the
+        // bottom, and the list starts there.
+        <View style={styles.list}>
+          <FlashList
+            ref={listRef}
+            data={orderedMessages}
+            keyExtractor={messageKey}
+            getItemType={messageType}
+            estimatedItemSize={ESTIMATED_BUBBLE}
+            renderItem={renderMessage}
+            extraData={lastAssistantId}
+            inverted
+            contentContainerStyle={styles.listContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            // Inverted list: the header renders at the bottom.
+            ListHeaderComponent={
+              chat.streaming ? (
+                <StreamingBubble text={chat.streaming.text} phase={chat.streaming.phase} />
+              ) : null
+            }
+          />
+        </View>
       )}
 
-      {chat.degradedReply && !chat.error ? (
-        <View style={[styles.banner, styles.infoBanner]}>
-          <Txt variant="caption" color={colors.inkSoft}>
-            {t('coach.theAiCouldNot')}
-          </Txt>
-        </View>
-      ) : null}
+      {!online && !chat.error ? <Notice text={t('coach.offline')} /> : null}
+      {chat.degradedReply && !chat.error ? <Notice text={t('coach.theAiCouldNot')} /> : null}
       {limitReached ? (
-        <View
-          style={[styles.banner, styles.errorBanner]}
-          accessibilityRole="timer"
-          accessibilityLabel={t('coach.limitReachedA11y', { time: countdown === null ? t('coach.aFewHours') : formatCountdown(countdown) })}
-        >
-          <Txt variant="caption" color={colors.danger} style={styles.errorText}>
-            {t('coach.usedAll', { limit: DAILY_LIMIT_LABEL })}
+        <View style={styles.notice}>
+          {/* The field is locked now, so this has to be readable without it. */}
+          <Txt variant="body" color={colors.ink}>
+            {t('coach.limitUrgent')}
           </Txt>
-          {countdown !== null ? (
-            <Txt variant="bodySemi" color={colors.danger} style={styles.countdown} testID="coach-countdown">
-              {formatCountdown(countdown)}
+          <View
+            style={styles.limit}
+            accessible
+            accessibilityRole="timer"
+            accessibilityLabel={t('coach.limitReachedA11y', { time: countdown === null ? t('coach.aFewHours') : formatCountdown(countdown) })}
+          >
+            <Txt variant="caption" style={styles.limitText}>
+              {t('coach.usedAll', { limit: DAILY_LIMIT_LABEL })}
             </Txt>
-          ) : null}
-        </View>
-      ) : remaining <= LOW_MESSAGES_WARNING ? (
-        <View style={[styles.banner, styles.infoBanner]} accessibilityRole="alert">
-          <Txt variant="caption" color={colors.inkSoft}>
-            {t('coach.youHaveLeft', { count: remaining })}
-          </Txt>
+            {countdown !== null ? (
+              <Txt variant="bodySemi" style={styles.countdown} testID="coach-countdown">
+                {formatCountdown(countdown)}
+              </Txt>
+            ) : null}
+          </View>
         </View>
       ) : null}
       {recovery ? (
-        <View
-          style={[styles.banner, styles.infoBanner]}
-          accessibilityRole="alert"
-          accessibilityLiveRegion="polite"
+        <Notice
           testID="coach-recovery"
-        >
-          <Txt variant="caption" color={colors.inkSoft} style={styles.errorText}>
-            {recovery.status === 'uncertain'
+          text={
+            recovery.status === 'uncertain'
               ? t('chatErrors.replyUncertain')
-              : t('chatErrors.replyPending')}
-          </Txt>
-          {recovery.status !== 'uncertain' || recovery.canRetry ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                recovery.status === 'uncertain'
-                  ? t('coach.tryAgainLabel')
-                  : t('coach.checkAgainLabel')
-              }
-              onPress={recoverAction}
-              disabled={chat.sending}
-              style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
-              testID="coach-recovery-action"
-            >
-              <Txt variant="bodySemi" color={colors.accent}>
-                {recovery.status === 'uncertain' ? t('coach.tryAgain') : t('coach.checkAgain')}
-              </Txt>
-            </Pressable>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('coach.dismissLabel')}
-            onPress={() => dispatch(dismissRecovery())}
-            style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
-          >
-            <Txt variant="bodySemi" color={colors.inkSoft}>
-              {t('coach.dismiss')}
-            </Txt>
-          </Pressable>
-        </View>
+              : t('chatErrors.replyPending')
+          }
+          action={
+            recovery.status !== 'uncertain' || recovery.canRetry
+              ? {
+                  label: recovery.status === 'uncertain' ? t('coach.tryAgain') : t('coach.checkAgain'),
+                  accessibilityLabel:
+                    recovery.status === 'uncertain'
+                      ? t('coach.tryAgainLabel')
+                      : t('coach.checkAgainLabel'),
+                  onPress: recoverAction,
+                  disabled: chat.sending,
+                  testID: 'coach-recovery-action',
+                }
+              : undefined
+          }
+          onDismiss={() => dispatch(dismissRecovery())}
+        />
       ) : null}
-      {chat.error ? (
-        <View
-          style={[styles.banner, styles.errorBanner]}
-          accessibilityRole="alert"
-          accessibilityLiveRegion="polite"
-        >
-          <Txt variant="caption" color={colors.danger} style={styles.errorText}>
-            {chat.error}
-          </Txt>
-          {chat.failedText ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('coach.retrySending')}
-              onPress={retry}
-              disabled={chat.sending}
-              style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
-            >
-              <Txt variant="bodySemi" color={colors.accent}>
-                {t('coach.retry')}
-              </Txt>
-            </Pressable>
-          ) : null}
-        </View>
+      {chat.error && !noChat ? (
+        <Notice
+          danger
+          text={chat.error}
+          action={
+            chat.failedText
+              ? {
+                  label: t('coach.retry'),
+                  accessibilityLabel: t('coach.retrySending'),
+                  onPress: retry,
+                  disabled: chat.sending,
+                }
+              : undefined
+          }
+        />
       ) : null}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.quickReplies}>
+        {/* One row that scrolls: a long question is wider than a small phone. */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={styles.chips}
+          contentContainerStyle={styles.chipsContent}
+        >
           <Chip label={t('planning.planMyTime')} selected={false} onPress={() => setPlanMinutes(10)} />
-          {remaining > 0 ? quickReplies.map((reply) => (
+          {/* An empty chat shows them in its card, and nothing can be sent
+              while a reply is on its way. */}
+          {remaining > 0 && hasMessages && !chat.sending ? quickReplies.map((reply) => (
             <Chip key={reply} label={reply} selected={false} onPress={() => send(reply)} />
           )) : null}
-        </View>
+        </ScrollView>
         <View style={styles.inputBar}>
-          <TextInput
-            style={styles.input}
-            value={draft}
-            onChangeText={onChangeDraft}
-            placeholder={voice.listening ? t('coach.listening') : t('coach.askYourFutureSelf2')}
-            placeholderTextColor={colors.inkFaint}
-            maxLength={MESSAGE_MAX_LENGTH}
-            multiline
-            // Web renders a multiline input as a 2-row textarea by default.
-            numberOfLines={1}
-            editable={!limitReached}
-            accessibilityLabel={t('coach.messageYourFutureSelf')}
-          />
-          {draft.length > MESSAGE_MAX_LENGTH - 100 ? (
-            <Txt variant="caption" color={colors.inkFaint} style={styles.counter}>
-              {`${draft.length}/${MESSAGE_MAX_LENGTH}`}
-            </Txt>
-          ) : null}
+          <View style={styles.field}>
+            <TextInput
+              style={[
+                styles.input,
+                rtl && styles.inputArabic,
+                // Set by hand, like the other inputs that mirror (BigNumber).
+                { textAlign: rtl ? 'right' : 'left' },
+              ]}
+              value={draft}
+              onChangeText={onChangeDraft}
+              placeholder={voice.listening ? t('coach.listening') : t('coach.askYourFutureSelf2')}
+              placeholderTextColor={colors.inkSoft}
+              maxLength={MESSAGE_MAX_LENGTH}
+              maxFontSizeMultiplier={TYPE.body.maxScale}
+              multiline
+              // Web renders a multiline input as a 2-row textarea by default.
+              numberOfLines={1}
+              editable={!limitReached}
+              accessibilityLabel={t('coach.messageYourFutureSelf')}
+              {...autoDir}
+            />
+            {draft.length > MESSAGE_MAX_LENGTH - 100 ? (
+              <Txt variant="caption" color={colors.inkSoft} style={styles.counter}>
+                {`${draft.length}/${MESSAGE_MAX_LENGTH}`}
+              </Txt>
+            ) : null}
+          </View>
           <PressableScale
             accessibilityRole="button"
             accessibilityLabel={voice.listening ? t('coach.stopVoiceInput') : t('coach.speakYourMessage')}
@@ -701,7 +820,7 @@ export function CoachScreen() {
             style={[
               styles.micButton,
               voice.listening && styles.micListening,
-              !canUseMic && styles.sendDisabled,
+              !canUseMic && styles.disabled,
             ]}
             testID="coach-mic"
           >
@@ -729,7 +848,7 @@ export function CoachScreen() {
               onPress={() => send()}
               disabled={!canSend}
               pressedScale={0.9}
-              style={[styles.sendButton, !canSend && styles.sendDisabled]}
+              style={[styles.sendButton, !canSend && styles.disabled]}
             >
               <ArrowUpGlyph size={20} />
             </PressableScale>
@@ -748,12 +867,19 @@ export function CoachScreen() {
   );
 }
 
+/** Glass for everything that sits on the sky. */
+const panel = () => ({
+  ...softSurface(1),
+  // Android draws elevation as a grey box behind a see-through fill.
+  ...(isDarkPalette() ? { elevation: 0 } : null),
+});
+
 const styles = themed(() =>
   StyleSheet.create({
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: layout.screen,
       paddingTop: spacing.lg,
       paddingBottom: spacing.sm,
     },
@@ -764,61 +890,70 @@ const styles = themed(() =>
       alignItems: 'center',
       justifyContent: 'center',
       overflow: 'hidden',
-      ...softSurface(1),
+      ...panel(),
     },
     headerText: {
       marginStart: spacing.md,
       flex: 1,
-    },
-    headerTitle: {
-      fontSize: 24,
-      lineHeight: 30,
-    },
-    statusRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginTop: 2,
-    },
-    statusDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      marginEnd: 6,
-      backgroundColor: colors.accent,
-    },
-    statusDotResting: {
-      backgroundColor: colors.inkFaint,
+      // Hugs its text, so it stays on the start side in Arabic.
+      alignItems: 'flex-start',
     },
     // Same round, soft button as the bell on Today.
     newChat: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
+      width: layout.touch,
+      height: layout.touch,
+      borderRadius: radius.pill,
       alignItems: 'center',
       justifyContent: 'center',
       marginStart: spacing.sm,
-      ...softSurface(1),
-    },
-    newChatDisabled: {
-      opacity: 0.45,
+      ...panel(),
     },
     list: {
       flex: 1,
     },
     listContent: {
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: layout.screen,
       paddingVertical: spacing.md,
     },
-    emptyWrap: {
-      justifyContent: 'center',
-      paddingHorizontal: spacing.lg,
+    // At the bottom of the free space, where a thumb reaches.
+    emptyContent: {
+      flexGrow: 1,
+      justifyContent: 'flex-end',
+      paddingHorizontal: layout.screen,
+      paddingVertical: spacing.md,
     },
-    dayLabel: {
+    errorAction: {
+      marginTop: spacing.lg,
+    },
+    starters: {
+      marginTop: spacing.md,
+    },
+    starter: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      minHeight: 48,
+      paddingVertical: spacing.md,
+      borderTopWidth: borderWidth.hairline,
+      borderTopColor: withAlpha(colors.ink, 0.12),
+    },
+    starterText: {
+      flex: 1,
+    },
+    message: {
+      marginBottom: spacing.sm,
+    },
+    stamp: {
+      alignSelf: 'center',
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.xs,
+      marginTop: spacing.sm,
       marginBottom: spacing.md,
+      borderRadius: radius.pill,
+      ...panel(),
     },
     bubbleRow: {
       flexDirection: 'row',
-      marginBottom: spacing.sm,
     },
     userRow: {
       justifyContent: 'flex-end',
@@ -827,14 +962,15 @@ const styles = themed(() =>
       justifyContent: 'flex-start',
     },
     bubbleColumn: {
-      maxWidth: '80%',
+      maxWidth: '86%',
+      alignItems: 'flex-start',
     },
     userColumn: {
       alignItems: 'flex-end',
     },
     bubble: {
       borderRadius: radius.md,
-      paddingHorizontal: spacing.md + 2,
+      paddingHorizontal: spacing.lg - 2,
       paddingVertical: spacing.md - 2,
     },
     userBubble: {
@@ -842,116 +978,125 @@ const styles = themed(() =>
       borderBottomEndRadius: radius.xs,
     },
     coachBubble: {
-      ...softSurface(1),
+      ...panel(),
       borderBottomStartRadius: radius.xs,
     },
-    bubbleText: {
-      fontSize: 15,
-      lineHeight: 21,
+    reconnecting: {
+      marginTop: spacing.xs,
     },
-    metaRow: {
+    actions: {
       flexDirection: 'row',
       alignItems: 'center',
-      marginTop: 2,
-      minHeight: 28,
+      marginTop: spacing.xs,
+      borderRadius: radius.pill,
+      ...panel(),
     },
-    metaRowUser: {
-      justifyContent: 'flex-end',
-    },
-    metaTime: {
-      fontSize: 11,
-      marginEnd: spacing.sm,
-    },
-    thumbButton: {
-      minWidth: 32,
-      minHeight: 32,
+    iconButton: {
+      width: layout.touch,
+      height: layout.touch,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    thumbIdle: {
-      opacity: 0.7,
     },
     regenerateButton: {
-      minHeight: 28,
+      minHeight: layout.touch,
       justifyContent: 'center',
-      paddingHorizontal: spacing.sm,
+      paddingStart: spacing.xs,
+      paddingEnd: spacing.lg,
     },
-    typingBubble: {
-      paddingVertical: spacing.md,
-    },
-    stopSquare: {
-      width: 14,
-      height: 14,
-      borderRadius: 3,
-      backgroundColor: colors.onAccent,
-    },
-    countdown: {
-      marginStart: spacing.md,
-      fontVariant: ['tabular-nums'],
-    },
-    pendingRow: {
-      opacity: 0.6,
-    },
-    banner: {
-      marginHorizontal: spacing.lg,
+    notice: {
+      marginHorizontal: layout.screen,
       marginBottom: spacing.sm,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      borderRadius: radius.sm,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+      borderRadius: radius.md,
+      ...panel(),
+    },
+    noticeTop: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'flex-start',
     },
-    errorBanner: {
-      backgroundColor: withAlpha(colors.danger, 0.08),
-    },
-    infoBanner: {
-      backgroundColor: colors.paperAlt,
-    },
-    errorText: {
+    noticeText: {
       flex: 1,
     },
-    retryButton: {
-      minHeight: 44,
-      minWidth: 44,
-      justifyContent: 'center',
-      paddingStart: spacing.md,
+    dangerDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      // Level with the middle of the first line.
+      marginTop: 7,
+      marginEnd: spacing.sm,
+      backgroundColor: colors.danger,
     },
-    quickReplies: {
+    // Full touch size without making the card taller.
+    dismiss: {
+      marginTop: -spacing.md,
+      marginBottom: -spacing.md,
+      marginEnd: -spacing.md,
+    },
+    noticeAction: {
+      alignSelf: 'flex-start',
+      minHeight: layout.touch,
+      minWidth: layout.touch,
+      justifyContent: 'center',
+      marginBottom: -spacing.sm,
+    },
+    limit: {
       flexDirection: 'row',
-      flexWrap: 'wrap',
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.xs,
+      alignItems: 'center',
+      gap: spacing.md,
+      marginTop: spacing.sm,
+    },
+    limitText: {
+      flex: 1,
+    },
+    countdown: {
+      fontVariant: ['tabular-nums'],
+    },
+    chips: {
+      flexGrow: 0,
+    },
+    chipsContent: {
+      paddingStart: layout.screen,
+      paddingEnd: spacing.sm,
     },
     inputBar: {
       flexDirection: 'row',
       alignItems: 'flex-end',
-      marginHorizontal: spacing.lg,
+      marginHorizontal: layout.screen,
       marginBottom: spacing.sm,
       paddingStart: spacing.lg,
       paddingEnd: 6,
       paddingVertical: 6,
       borderRadius: radius.lg,
-      ...softSurface(2),
+      ...panel(),
+    },
+    // A browser gives a textarea its own width; without the 0 it pushes the
+    // buttons out of the bar on a 320 px screen.
+    field: {
+      flex: 1,
+      minWidth: 0,
     },
     input: {
-      flex: 1,
+      width: '100%',
       fontFamily: fonts.body,
-      fontSize: 15,
+      fontSize: TYPE.body.size,
       color: colors.ink,
       maxHeight: 110,
-      minHeight: 44,
+      minHeight: layout.touch,
       paddingTop: 12,
       paddingBottom: 12,
     },
+    inputArabic: {
+      fontFamily: arabicFontFor(fonts.body),
+    },
     counter: {
-      alignSelf: 'center',
-      fontSize: 11,
-      marginHorizontal: spacing.xs,
+      alignSelf: 'flex-end',
+      marginBottom: spacing.xs,
     },
     micButton: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
+      width: layout.touch,
+      height: layout.touch,
+      borderRadius: radius.pill,
       alignItems: 'center',
       justifyContent: 'center',
       marginEnd: spacing.xs,
@@ -960,15 +1105,21 @@ const styles = themed(() =>
       backgroundColor: colors.danger,
     },
     sendButton: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
+      width: layout.touch,
+      height: layout.touch,
+      borderRadius: radius.pill,
       backgroundColor: colors.accent,
       alignItems: 'center',
       justifyContent: 'center',
       ...softShadow(1),
     },
-    sendDisabled: {
+    stopSquare: {
+      width: 14,
+      height: 14,
+      borderRadius: 3,
+      backgroundColor: colors.onAccent,
+    },
+    disabled: {
       opacity: 0.45,
     },
     pressed: {

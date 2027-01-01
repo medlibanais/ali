@@ -98,9 +98,17 @@ test('a theme picked on another device follows the user here', async () => {
   expect(mockUpdates).toEqual([]);
 });
 
-test('an empty profile adopts this device theme', async () => {
+test('an empty profile adopts a theme picked on this device', async () => {
+  const store = makeStore();
+  await store.dispatch(setTheme('neon'));
+  mockUpdates.length = 0;
+  await store.dispatch(syncThemeWithProfile(null));
+  expect(mockUpdates).toEqual([{ theme_preference: 'neon' }]);
+});
+
+test('a phone where no theme was picked never uploads the default', async () => {
   const store = makeStore();
   await store.dispatch(syncThemeWithProfile(null));
   expect(store.getState().theme.themeId).toBe('dusk');
-  expect(mockUpdates).toEqual([{ theme_preference: 'dusk' }]);
+  expect(mockUpdates).toEqual([]);
 });

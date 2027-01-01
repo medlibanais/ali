@@ -140,7 +140,6 @@ export function monthHeadline(balance: PillarBalance[], focus: Pillar | null = n
 }
 
 export type Fact =
-  | { key: 'dashboard.facts.questsDone'; count: number; total: number }
   | { key: 'dashboard.facts.xpToday'; xp: number }
   | { key: 'dashboard.facts.monthQuests'; count: number }
   | { key: 'dashboard.facts.activeDays'; count: number }
@@ -152,12 +151,10 @@ function bestPillar([top, second]: Ranked[]): Fact[] {
   return [{ key: 'dashboard.balanceValue', pillar: top.pillar, value: top.value }];
 }
 
-/** What the headline does not say already. The streak is in the date line above it. */
+/** What the headline does not say already. The streak is in the date line, the count in the coach's line. */
 export function todayFacts(input: TodayInput & { xpToday?: number | null }, headline: Headline): Fact[] {
-  const { scores, openQuests, totalQuests, focus = null, xpToday = null } = input;
+  const { scores, totalQuests, focus = null, xpToday = null } = input;
   const facts: Fact[] = [];
-  const done = totalQuests - openQuests;
-  if (done > 0 && openQuests > 0) facts.push({ key: 'dashboard.facts.questsDone', count: done, total: totalQuests });
   if (totalQuests > 0 && headline.key !== 'dashboard.headline.leading') facts.push(...bestPillar(rankScores(scores, focus)));
   if (xpToday !== null && xpToday > 0) facts.push({ key: 'dashboard.facts.xpToday', xp: xpToday });
   return facts;

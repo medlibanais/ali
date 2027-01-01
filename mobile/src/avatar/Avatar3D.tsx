@@ -457,14 +457,18 @@ function RendererHost() {
 
   if (Platform.OS === 'web') {
     return (
-      <WebFrame
-        uri={viewerUri}
-        style={StyleSheet.flatten(style)}
-        onMessage={onMessage}
-        bindSend={(fn) => {
-          send.current = fn;
-        }}
-      />
+      // The picture it draws is wider than a small phone: keep it from widening
+      // the page.
+      <View pointerEvents="none" style={styles.webHost}>
+        <WebFrame
+          uri={viewerUri}
+          style={StyleSheet.flatten(style)}
+          onMessage={onMessage}
+          bindSend={(fn) => {
+            send.current = fn;
+          }}
+        />
+      </View>
     );
   }
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -646,6 +650,7 @@ export function Avatar3D({ config, size = 120, mood = 'neutral', mode = 'head', 
 
 const styles = StyleSheet.create({
   waitingShimmer: { position: 'absolute', left: 0, top: 0, backgroundColor: 'transparent' },
+  webHost: { ...StyleSheet.absoluteFillObject, overflow: 'hidden', zIndex: -1 },
   host: {
     position: 'absolute',
     left: 0,

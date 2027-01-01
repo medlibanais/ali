@@ -1,14 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import i18n from '../../i18n';
 import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Txt from '../../components/Txt';
 import { probeConnectivity } from '../../lib/connectivity';
+import { DURATION } from '../../lib/motion';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { syncNoticeDismissed, syncRetryRequested } from '../../store/slices/syncSlice';
 import type { SyncMachineView } from '../../store/syncMachine';
 import { useToast } from '../../components/Toast';
-import { borderWidth, colors, radius, spacing, themed } from '../../theme/tokens';
+import { accentInk, borderWidth, colors, radius, spacing, themed } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
 import { useOfflineSync } from './useOfflineSync';
 
@@ -71,14 +73,16 @@ export function OfflineBanner() {
   const liveKey = live ? JSON.stringify(live) : '';
 
   // Slides down when something needs saying, back up when it is over. The
-  // last message stays on screen while it slides away.
+  // last message stays on screen while it slides away. Reduced motion: it
+  // only fades.
+  const reduceMotion = useReducedMotion();
   const [content, setContent] = useState<BannerContent | null>(live);
   const slide = useRef(new Animated.Value(live ? 1 : 0)).current;
   useEffect(() => {
     if (live) setContent(live);
     const animation = Animated.timing(slide, {
       toValue: live ? 1 : 0,
-      duration: 260,
+      duration: DURATION.base,
       useNativeDriver: Platform.OS !== 'web',
     });
     animation.start(({ finished }) => {
@@ -113,7 +117,7 @@ export function OfflineBanner() {
           top: insets.top + spacing.xs,
           opacity: slide,
           transform: [
-            { translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [-120, 0] }) },
+            { translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [reduceMotion ? 0 : -120, 0] }) },
           ],
         },
       ]}
@@ -159,7 +163,7 @@ export function OfflineBanner() {
             }}
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >
-            <Txt variant="bodySemi" color={colors.accent}>
+            <Txt variant="bodySemi" color={accentInk()}>
               {ACTION_LABEL[action].text}
             </Txt>
           </Pressable>

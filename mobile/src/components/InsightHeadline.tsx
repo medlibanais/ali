@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { parseAccent, plainText, splitWords, type AccentSpan } from '../lib/accentText';
 import { headlineWord, itemProgress } from '../lib/motionRecipes';
 import { useGroupReveal, type GroupReveal } from '../lib/useReveal';
-import { colors, spacing, themed, withAlpha } from '../theme/tokens';
+import { accentInk, colors, spacing, themed, withAlpha } from '../theme/tokens';
 import { frenchSpaces } from '../theme/type';
 import { useTheme } from '../theme/useTheme';
 import Txt from './Txt';
@@ -58,7 +58,7 @@ function Entering({ clock, form, index, count, style, children }: EnteringProps)
 /** Plain Text, not Txt: it may set the color only, or it would measure differently. */
 const colored = (spans: AccentSpan[]) =>
   spans.map(({ text, accent }, i) => (
-    <Text key={i} style={{ color: accent ? colors.accent : colors.ink }}>
+    <Text key={i} style={{ color: accent ? accentInk() : colors.ink }}>
       {text}
     </Text>
   ));

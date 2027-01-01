@@ -78,7 +78,7 @@ const styles = themed(() =>
     title: { flex: 1, minWidth: 0, alignItems: 'flex-start', paddingTop: 3 },
     chip: {
       flexShrink: 0,
-      maxWidth: '55%',
+      maxWidth: '68%',
       borderRadius: radius.pill,
       borderWidth: borderWidth.hairline,
       borderColor: withAlpha(colors.ink, 0.24),

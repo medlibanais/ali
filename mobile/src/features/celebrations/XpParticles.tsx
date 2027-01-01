@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import Txt from '../../components/Txt';
 import type { Point, XpBurst } from '../../store/slices/celebrationsSlice';
-import { colors, fonts } from '../../theme/tokens';
+import { goldInk, colors, fonts } from '../../theme/tokens';
 import { findXpBarTarget, notifyXpArrived } from './anchors';
 import ConfettiBurst from './ConfettiBurst';
 import { particleCount } from './logic';
@@ -113,7 +113,7 @@ const XpLabel = memo(function XpLabel({ at, xp }: { at: Point; xp: number }) {
       style={[styles.label, { left: at.x - 60, top: at.y - 34 }, style]}
       pointerEvents="none"
     >
-      <Txt variant="bodySemi" color={colors.gold} align="center" style={styles.labelText}>
+      <Txt variant="bodySemi" color={goldInk()} align="center" style={styles.labelText}>
         {`+${xp} XP`}
       </Txt>
     </Animated.View>

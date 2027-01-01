@@ -23,6 +23,7 @@ import { useFocusEffect, type CompositeScreenProps } from '@react-navigation/nat
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { readAvatarDoc } from '../avatar/types';
 import Button from '../components/Button';
+import { CoachLine } from '../features/dashboard/CoachLine';
 import { TodayBoard, TodayHeadline } from '../features/dashboard/TodayBoard';
 import { useProgressStatus, useQuestsStatus } from '../features/dashboard/useDashboard';
 import { TodayPlan } from '../features/planning/TodayPlan';
@@ -111,8 +112,10 @@ function useLoadToday(): (silent: boolean) => void {
 
 const TodayHeader = memo(function TodayHeader({
   onBellPress,
+  onCoach,
 }: {
   onBellPress: () => void;
+  onCoach: (prompt?: string) => void;
 }) {
   const { t } = useTranslation();
   useTheme();
@@ -142,6 +145,9 @@ const TodayHeader = memo(function TodayHeader({
         </PressableScale>
       </FadeInUp>
       <TodayHeadline />
+      <FadeInUp delay={20}>
+        <CoachLine onOpen={onCoach} />
+      </FadeInUp>
       {/* XP particles fly into this bar when a quest is completed. */}
       <FadeInUp delay={40}>
         <XpBar />
@@ -551,6 +557,7 @@ export function TodayScreen({ navigation, route }: Props) {
     [navigation],
   );
   const openFutureEditor = useCallback(() => navigation.navigate('AvatarCreator', { who: 'future' }), [navigation]);
+  const openCoach = useCallback((prompt?: string) => navigation.navigate('Coach', prompt ? { prompt } : undefined), [navigation]);
   const openAllQuests = useCallback(() => navigation.navigate('Quests'), [navigation]);
   const openNotifications = useCallback(
     () => navigation.navigate('Notifications'),
@@ -599,7 +606,7 @@ export function TodayScreen({ navigation, route }: Props) {
         <TodaySkeleton />
       ) : (
         <>
-          <TodayHeader key={`header-${day}`} onBellPress={openNotifications} />
+          <TodayHeader key={`header-${day}`} onBellPress={openNotifications} onCoach={openCoach} />
           <TodayOrbit
             expandedPillar={expandedPillar}
             onPillarPress={togglePillar}

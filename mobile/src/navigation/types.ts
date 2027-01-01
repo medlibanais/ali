@@ -23,7 +23,8 @@ export type MainTabParamList = {
   // pillar: open with that pillar's quests expanded (push notification tap)
   Today: { pillar?: PillarId } | undefined;
   Quests: undefined;
-  Coach: undefined;
+  // prompt: put in the message field, not sent (coach line on Today)
+  Coach: { prompt?: string } | undefined;
   Insights: undefined;
   Profile: undefined;
 };

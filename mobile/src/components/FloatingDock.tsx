@@ -154,7 +154,11 @@ export function FloatingDock({ state, descriptors, navigation, insets, icons }: 
   // past the edges.
   const { width: screenWidth } = useWindowDimensions();
   const count = state.routes.length;
-  const room = screenWidth - 2 * spacing.xs - 2 * PAD - 2 - count * ITEM - (count - 1) * GAP;
+  const space = screenWidth - 2 * spacing.xs - 2 * PAD - 2 - count * ITEM;
+  // Before that, the icons move together. Same gap on every tab, or the dock
+  // would jump.
+  const gap = space - (count - 1) * GAP >= Math.max(0, ...Object.values(widths)) ? GAP : 0;
+  const room = space - (count - 1) * gap;
   const widthOf = (label: string) => Math.min(widths[label] ?? 0, Math.max(0, room));
   const activeLabel = labelOf(active.key, active.name);
   const blur = useDockBlur();
@@ -168,7 +172,7 @@ export function FloatingDock({ state, descriptors, navigation, insets, icons }: 
         { opacity: 1 - hidden.value, transform: [{ translateY: hidden.value === 1 ? away : 0 }] }
       : { opacity: 1, transform: [{ translateY: hidden.value * away }] },
   );
-  const offset = useSlide(PAD + state.index * (ITEM + GAP));
+  const offset = useSlide(PAD + state.index * (ITEM + gap));
   const pillWidth = useSlide(ITEM + widthOf(activeLabel));
   const pillStyle = useAnimatedStyle(() =>
     rtl ? { right: offset.value, width: pillWidth.value } : { left: offset.value, width: pillWidth.value },
@@ -199,7 +203,7 @@ export function FloatingDock({ state, descriptors, navigation, insets, icons }: 
         })}
         </View>
       </View>
-      <Animated.View style={[styles.dock, hideStyle]} accessibilityRole="tablist">
+      <Animated.View style={[styles.dock, { gap }, hideStyle]} accessibilityRole="tablist">
         {/* Without blur the page shows through sharply: a denser tint keeps
             the icons readable. */}
         <Glass
@@ -244,7 +248,6 @@ const styles = themed(() =>
       alignItems: 'center',
       height: layout.dockHeight,
       paddingHorizontal: PAD,
-      gap: GAP,
       borderRadius: radius.pill,
       borderWidth: borderWidth.hairline,
       borderColor: colors.glass ? glassColors().border : colors.outline ?? colors.line,

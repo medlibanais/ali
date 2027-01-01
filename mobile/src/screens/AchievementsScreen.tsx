@@ -108,7 +108,7 @@ export function AchievementsScreen() {
       <Txt variant="title" style={styles.title}>
         {t('achievements.achievements')}
       </Txt>
-      <Txt variant="caption" color={colors.inkFaint} style={styles.subtitle}>
+      <Txt variant="caption" color={colors.inkSoft} style={styles.subtitle}>
         {error ?? t('achievements.ofUnlocked', { unlockedCount, length: list.length })}
       </Txt>
 
