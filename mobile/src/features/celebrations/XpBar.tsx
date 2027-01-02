@@ -12,6 +12,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import SlideFill from '../../components/SlideFill';
 import Txt from '../../components/Txt';
 import { appLocale } from '../../i18n';
 import { DURATION } from '../../lib/motion';
@@ -24,9 +25,8 @@ import { useProgressStatus } from '../dashboard/useDashboard';
 import { registerXpBar } from './anchors';
 
 export const XpBar = memo(function XpBar() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   useTheme();
-  const away = i18n.dir(i18n.language) === 'rtl' ? 1 : -1;
   const [width, setWidth] = useState(0);
   const totalXp = useAppSelector((state) => state.gamification.totalXp);
   const level = useAppSelector((state) => state.gamification.level);
@@ -77,9 +77,6 @@ export const XpBar = memo(function XpBar() {
     [onArrive],
   );
 
-  const fillStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: away * width * (1 - Math.max(0, Math.min(1, fill.value))) }],
-  }));
   const glowStyle = useAnimatedStyle(() => ({
     opacity: 0.35 + 0.65 * pulseAt(glow.value),
     transform: [{ scaleY: 1 + 0.8 * pulseAt(glow.value) }],
@@ -111,7 +108,7 @@ export const XpBar = memo(function XpBar() {
       <View ref={trackRef} style={styles.track} collapsable={false}>
         <Animated.View style={[styles.glow, glowStyle, { width: `${progress * 100}%` }]} pointerEvents="none" />
         <View style={styles.clip} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-          {width > 0 ? <Animated.View style={[styles.fill, fillStyle]} /> : null}
+          {width > 0 ? <SlideFill progress={fill} width={width} style={styles.fill} /> : null}
         </View>
       </View>
     </View>

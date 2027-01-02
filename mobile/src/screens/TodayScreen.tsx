@@ -127,7 +127,7 @@ const TodayHeader = memo(function TodayHeader({
     <View style={styles.header}>
       <FadeInUp style={styles.headerTop}>
         <View style={styles.headerTitle}>
-          <Txt variant="meta" numberOfLines={1}>
+          <Txt variant="meta" numberOfLines={2}>
             {progress === 'ready' ? `${dateLine()} · ${streakText}` : dateLine()}
           </Txt>
         </View>

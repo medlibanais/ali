@@ -349,6 +349,7 @@ describe('New user journey', () => {
     try {
       await openApp();
       await waitFor(element(by.id('today-scroll'))).toExist().withTimeout(LONG);
+      await picture('6-reopened');
     } catch (e) {
       await picture('6-reopened-failed');
       if (device.getPlatform() === 'android') logJsConsole('restart failed');

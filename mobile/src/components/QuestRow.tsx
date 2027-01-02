@@ -173,7 +173,7 @@ export function QuestRow({
             variant="caption"
             color={block ? withAlpha(tileInk, 0.68) : colors.inkSoft}
             style={styles.metaText}
-            numberOfLines={1}
+            numberOfLines={slim ? 1 : 2}
           >
             {/* A slim row is narrow: with a time, the difficulty is left out. */}
             {[

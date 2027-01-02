@@ -406,7 +406,7 @@ export function InsightsScreen() {
   return (
     <Screen scroll testID="insights-scroll">
       <View style={styles.titleRow}>
-        <Txt variant="meta" numberOfLines={1} style={styles.metaLine}>
+        <Txt variant="meta" numberOfLines={2} style={styles.metaLine}>
           {`${new Date().toLocaleDateString(appLocale(), { day: 'numeric', month: 'short' })} · ${t('dashboard.last28')}`}
         </Txt>
         <Pressable

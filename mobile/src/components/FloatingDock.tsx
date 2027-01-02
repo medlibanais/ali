@@ -127,7 +127,7 @@ function DockItem({
           <Icon color={focused ? colors.onAccent : colors.inkSoft} size={22} />
         </View>
         <Animated.View style={[styles.shown, { width: labelWidth + spacing.xs }, labelStyle]}>
-          <Txt variant="bodySemi" color={colors.onAccent} style={styles.label} numberOfLines={1}>
+          <Txt variant="bodySemi" color={colors.onAccent} style={styles.label} numberOfLines={1} maxFontSizeMultiplier={1.05}>
             {label}
           </Txt>
         </Animated.View>

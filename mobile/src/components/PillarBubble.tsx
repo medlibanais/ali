@@ -193,6 +193,7 @@ export function PillarBubble({
         color={colors.ink}
         style={[styles.label, compact && styles.labelCompact]}
         numberOfLines={1}
+        maxFontSizeMultiplier={1.1}
       >
         {PILLAR_LABELS[pillar]}
       </Txt>
