@@ -31,10 +31,10 @@ jest.mock('../../features/notifications/api', () => ({ useUnreadCount: () => 0 }
 jest.mock('../../components/Screen', () => ({ __esModule: true, default: () => null }));
 jest.mock('../../components/Toast', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 jest.mock('../../components/Motion', () => {
-  const { Pressable, View } = jest.requireActual('react-native');
+  const { Animated, Pressable, View } = jest.requireActual('react-native');
   return {
     useNative: false,
-    useFloat: () => 0,
+    useFloat: () => new Animated.Value(0),
     FadeInUp: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
     PressableScale: Pressable,
   };

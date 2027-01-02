@@ -6,11 +6,11 @@ import { shallowEqual } from 'react-redux';
 import { localDateOf } from '../../lib/offlineQueue';
 import { useAppSelector } from '../../store/hooks';
 import { selectActiveCount, selectDoneCount } from '../../store/selectors/today';
-import { PILLAR_LABELS, type Pillar, PILLARS } from '../../theme/tokens';
-import { useScoresRange, type DayScore } from '../analytics/api';
+import { type Pillar, PILLARS } from '../../theme/tokens';
+import { useScoresRange } from '../analytics/api';
 import { addDays, todayInTimezone } from '../analytics/yearHeatmap';
-import type { Headline } from './headline';
-import { withLiveDay, type LiveDay } from './series';
+import { headlineText, type Headline } from './headline';
+import { withLiveDay, type BoardDay, type LiveDay } from './series';
 
 /** Same window as Insights always loaded, so both tabs share one request. */
 export const HISTORY_DAYS = 60;
@@ -19,7 +19,7 @@ export type LoadState = 'loading' | 'error' | 'ready';
 
 export interface DashboardSeries {
   today: string;
-  rows: DayScore[];
+  rows: BoardDay[];
   status: LoadState;
   retry: () => void;
 }
@@ -76,11 +76,6 @@ export function useFocusPillar(): Pillar | null {
 
 /** Turns a headline into the sentence of the current language. */
 export function useHeadlineText(headline: Headline): string {
-  const { t } = useTranslation();
-  return t(headline.key, {
-    count: headline.count,
-    value: headline.value,
-    pillar: headline.pillar ? PILLAR_LABELS[headline.pillar] : undefined,
-    other: headline.other ? PILLAR_LABELS[headline.other] : undefined,
-  });
+  useTranslation(); // follows the language
+  return headlineText(headline);
 }

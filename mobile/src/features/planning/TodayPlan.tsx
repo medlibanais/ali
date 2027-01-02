@@ -3,7 +3,8 @@ import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { Quest } from '../../api/types';
 import Button from '../../components/Button';
-import Card from '../../components/Card';
+import CardHeader from '../../components/CardHeader';
+import GlassCard from '../../components/GlassCard';
 import Txt from '../../components/Txt';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { colors, PILLAR_LABELS, spacing } from '../../theme/tokens';
@@ -30,18 +31,18 @@ export const TodayPlan = memo(function TodayPlan({ onOpen }: { onOpen: (quest: Q
       : t('planning.reasonPriority');
 
   return (
-    <Card style={styles.card}>
-      <Txt variant="label" color={colors.inkSoft}>{t('planning.nextStep')}</Txt>
+    <GlassCard>
+      <CardHeader title={t('planning.nextStep')} chip={minutes === null ? undefined : t('questRow.minutes', { count: minutes })} />
       {next ? (
         <>
           <Txt variant="heading">{next.title}</Txt>
           <Txt variant="body" color={colors.inkSoft}>
-            {minutes === null ? t('planning.timeUnknown') : t('planning.minutes', { count: minutes })} · {reason}
+            {reason}
           </Txt>
           <View style={styles.actions}>
-            <Button title={t('planning.startQuest')} onPress={() => onOpen(next)} />
+            <Button compact title={t('planning.startQuest')} onPress={() => onOpen(next)} />
             {focused.length > 1 ? (
-              <Button variant="ghost" title={t('planning.showAnother')} onPress={() => {
+              <Button compact variant="ghost" title={t('planning.showAnother')} onPress={() => {
                 setChoice({ date, id: focused[(Math.max(0, index) + 1) % focused.length].quest_id });
               }} />
             ) : null}
@@ -57,9 +58,9 @@ export const TodayPlan = memo(function TodayPlan({ onOpen }: { onOpen: (quest: Q
           {t('planning.savedExperiment', { time: t(`planning.${action.time}`) })}
         </Txt>
       ) : null}
-      <View style={styles.actions}>
+      <View style={styles.more}>
         {focus || next ? (
-          <Button variant="ghost" title={focus ? t('planning.restoreAll') : t('planning.lowEnergy')}
+          <Button compact variant="ghost" title={focus ? t('planning.restoreAll') : t('planning.lowEnergy')}
             onPress={() => {
               setChoice(null);
               dispatch(setDayFocus(focus ? null : {
@@ -68,13 +69,14 @@ export const TodayPlan = memo(function TodayPlan({ onOpen }: { onOpen: (quest: Q
               }));
             }} />
         ) : null}
+        <WeeklyPlanner date={date} />
       </View>
-      <WeeklyPlanner date={date} />
-    </Card>
+    </GlassCard>
   );
 });
 
 const styles = StyleSheet.create({
-  card: { marginBottom: spacing.lg, gap: spacing.sm },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
+  // The padding of a text button sticks out, so its words line up with the card.
+  more: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginTop: spacing.xs, marginHorizontal: -spacing.md },
 });

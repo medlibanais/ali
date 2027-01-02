@@ -12,7 +12,7 @@ import Txt from '../components/Txt';
 import type { AuthStackParamList } from '../navigation/types';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { clearAuthError, login } from '../store/slices/authSlice';
-import { colors, spacing, themed } from '../theme/tokens';
+import { accentInk, colors, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
@@ -96,7 +96,7 @@ export function LoginScreen({ navigation }: Props) {
           style={styles.forgot}
           hitSlop={8}
         >
-          <Txt variant="bodySemi" color={colors.accent} style={styles.smallLink}>
+          <Txt variant="bodySemi" color={accentInk()} style={styles.smallLink}>
             {t('login.forgotPassword')}
           </Txt>
         </Pressable>

@@ -3,9 +3,11 @@
 // complete a quest -> XP went up (on screen and in the database).
 //
 // Runs against the local Supabase (`npm run db:start`); see e2e/README.md.
+import { copyFileSync, mkdirSync } from 'fs';
+import { join } from 'path';
 import { expect as jestExpect } from '@jest/globals';
 import { by, device, element, expect, waitFor } from 'detox';
-import { ensureAppFocus, logDeviceLoad, logJsConsole, prepareEmulator } from './support/android';
+import { ensureAppFocus, logDeviceLoad, logJsConsole, prepareEmulator, setFontScale } from './support/android';
 import { confirmEmail, readProfile, readTotalXp, signInAs } from './support/backend';
 
 const RUN = Date.now().toString(36);
@@ -22,6 +24,19 @@ const LONG = 30000;
 async function tapInScroll(id: string, scrollId: string, index = 0): Promise<void> {
   await revealInScroll(id, scrollId, index);
   await element(by.id(id)).atIndex(index).tap();
+}
+
+/** Starts the app fresh. Its data stays. */
+async function openApp(): Promise<void> {
+  await device.launchApp({
+    newInstance: true,
+    permissions: { notifications: 'YES' },
+    // The app has never-ending animations (ambient blobs, the breathing
+    // avatar), so Detox would wait forever for it to go idle. Every step
+    // waits for its own element instead.
+    launchArgs: { detoxEnableSynchronization: 0 },
+  });
+  await device.disableSynchronization();
 }
 
 /** Scrolls a screen until the element is on screen (at least 75 percent visible). */
@@ -96,6 +111,23 @@ async function logScreen(why: string): Promise<void> {
   }
 }
 
+/**
+ * Saves a picture of the screen to e2e/artifacts/screens; CI uploads them,
+ * also when everything passes. For people to look at: a picture that cannot
+ * be taken never fails the journey.
+ */
+async function picture(name: string): Promise<void> {
+  try {
+    // Entrances (words, charts, numbers) take up to about a second.
+    await sleep(1500);
+    const dir = join(__dirname, 'artifacts', 'screens');
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(await device.takeScreenshot(name), join(dir, `${name}.png`));
+  } catch (err) {
+    console.warn(`[picture ${name}] not taken: ${(err as Error).message.split('\n')[0]}`);
+  }
+}
+
 async function textOf(id: string): Promise<string> {
   const attrs = await element(by.id(id)).getAttributes();
   if ('text' in attrs && typeof attrs.text === 'string') return attrs.text;
@@ -123,15 +155,7 @@ describe('New user journey', () => {
     await device.uninstallApp();
     await device.installApp();
     if (device.getPlatform() === 'android') prepareEmulator();
-    await device.launchApp({
-      newInstance: true,
-      permissions: { notifications: 'YES' },
-      // The app has never-ending animations (ambient blobs, the breathing
-      // avatar), so Detox would wait forever for it to go idle. Every step
-      // below waits for its own element instead.
-      launchArgs: { detoxEnableSynchronization: 0 },
-    });
-    await device.disableSynchronization();
+    await openApp();
   });
 
   it('1. registers a new account', async () => {
@@ -174,6 +198,7 @@ describe('New user journey', () => {
     await element(by.id('onboarding-first-name')).replaceText(FIRST_NAME);
     await tapInScroll('onboarding-continue', 'onboarding-scroll');
     await onStep(3);
+    await picture('1-interview');
     await tapInScroll(`interview-focus-${FOCUS}`, 'onboarding-scroll');
     await tapInScroll('onboarding-continue', 'onboarding-scroll');
     await onStep(4);
@@ -187,16 +212,20 @@ describe('New user journey', () => {
     // The last Continue saves the profile. If the first tap does not take
     // (keyboard, focus), tap again while still on the last step, and log what the
     // screen says so a failure explains itself.
-    let reachedAvatar = false;
-    for (let attempt = 0; attempt < 3 && !reachedAvatar; attempt += 1) {
+    let saved = false;
+    for (let attempt = 0; attempt < 3 && !saved; attempt += 1) {
       await tapInScroll('onboarding-continue', 'onboarding-scroll');
       try {
-        await waitFor(element(by.id('ai-avatar-design-by-hand'))).toExist().withTimeout(15000);
-        reachedAvatar = true;
+        await waitFor(element(by.id('interview-reveal'))).toExist().withTimeout(15000);
+        saved = true;
       } catch {
         await logTop(`onboarding Continue attempt ${attempt + 1}`);
       }
     }
+
+    // "Here is your dashboard" shows what the answers changed; go on from it.
+    await picture('1-reveal');
+    await tapInScroll('onboarding-continue', 'onboarding-scroll');
 
     // Next stop is the avatar. Skip the photo/AI path and build it by hand.
     await waitFor(element(by.id('ai-avatar-design-by-hand'))).toExist().withTimeout(LONG);
@@ -260,6 +289,7 @@ describe('New user journey', () => {
     // Note the XP before, from the XP card under the quests. It only exists
     // once the real number has loaded.
     await waitFor(element(by.id('today-total-xp'))).toExist().withTimeout(LONG);
+    await picture('2-today');
     await waitFor(element(by.id('today-total-xp')))
       .toBeVisible()
       .whileElement(by.id('today-scroll'))
@@ -289,6 +319,67 @@ describe('New user journey', () => {
         logJsConsole('step 5 failed');
       }
       throw e;
+    }
+  });
+
+  it('takes pictures of the other screens', async () => {
+    await picture('3-today-cards');
+    // The dock leaves on the way down and returns on the way up.
+    await element(by.id('today-scroll')).scroll(150, 'up', 0.5, 0.5);
+    await sleep(800);
+    for (const tab of ['Insights', 'Quests', 'Coach', 'Profile']) {
+      try {
+        await element(by.id(`tab-${tab}`)).tap();
+        await sleep(2500);
+        await picture(`4-${tab.toLowerCase()}`);
+        if (tab !== 'Insights') continue;
+        await element(by.id('balance-map-family')).atIndex(0).tap();
+        await picture('5-insights-tooltip');
+        await element(by.id('insights-scroll')).scroll(520, 'down', 0.5, 0.8);
+        await picture('6-insights-charts');
+        await element(by.id('insights-scroll')).scroll(150, 'up', 0.5, 0.5);
+        await sleep(800);
+      } catch (err) {
+        console.warn(`[pictures] ${tab}: ${(err as Error).message.split('\n')[0]}`);
+      }
+    }
+  });
+
+  it('opens on Today again after a restart, still signed in', async () => {
+    try {
+      await openApp();
+      await waitFor(element(by.id('today-scroll'))).toExist().withTimeout(LONG);
+      await picture('6-reopened');
+    } catch (e) {
+      await picture('6-reopened-failed');
+      if (device.getPlatform() === 'android') logJsConsole('restart failed');
+      throw e;
+    }
+  });
+
+  // Pictures only, like the ones above: nothing here can fail the run.
+  it('takes pictures with large text', async () => {
+    if (device.getPlatform() !== 'android') return;
+    try {
+      setFontScale(1.3);
+      await openApp();
+      await waitFor(element(by.id('today-scroll'))).toExist().withTimeout(LONG);
+      await picture('7-large-today');
+      for (const tab of ['Insights', 'Quests', 'Coach', 'Profile']) {
+        await element(by.id(`tab-${tab}`)).tap();
+        await sleep(2000);
+        await picture(`7-large-${tab.toLowerCase()}`);
+      }
+    } catch (err) {
+      console.warn(`[large text] ${(err as Error).message.split('\n')[0]}`);
+      await picture('7-large-failed');
+      logJsConsole('large text failed');
+    } finally {
+      try {
+        setFontScale(1);
+      } catch {
+        // The emulator is thrown away after the run.
+      }
     }
   });
 });

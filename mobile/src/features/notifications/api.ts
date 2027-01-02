@@ -7,6 +7,7 @@ import i18n from '../../i18n';
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '../../components/Toast';
+import { isDemo } from '../../lib/demoMode';
 import { supabase } from '../../lib/supabase';
 
 export interface AppNotification {
@@ -89,7 +90,8 @@ export function useNotificationBanner() {
   useEffect(() => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
     supabase.auth.getUser().then(({ data }) => {
-      if (!data.user) return;
+      // Live channels do not pass the demo's request gate: open none.
+      if (!data.user || isDemo()) return;
       channel = supabase
         .channel(`notifications:${data.user.id}`)
         .on(

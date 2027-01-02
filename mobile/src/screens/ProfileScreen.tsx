@@ -1,32 +1,27 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import i18n, { appLocale, labelFor } from '../i18n';
-import {
-  LayoutAnimation,
-  Platform,
-  Pressable,
-  Share,
-  StyleSheet,
-  UIManager,
-  View,
-} from 'react-native';
+import i18n, { appLocale } from '../i18n';
+import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps, useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useFold } from '../components/Accordion';
 import Backdrop from '../components/Backdrop';
 import BecomingCard from '../components/BecomingCard';
+import BigNumber from '../components/BigNumber';
+import CardHeader from '../components/CardHeader';
+import { CardError, CardHeaderSkeleton, ListCardSkeleton } from '../components/CardStates';
+import GlassCard from '../components/GlassCard';
 import Hairline from '../components/Hairline';
 import { FadeInUp, PressableScale } from '../components/Motion';
-import PillarBubble from '../components/PillarBubble';
 import { HeroTarget } from '../components/Hero';
 import ProfileAvatar from '../components/ProfileAvatar';
 import Screen from '../components/Screen';
-import Skeleton from '../components/Skeleton';
+import Skeleton, { SkeletonCircle, SkeletonGroup } from '../components/Skeleton';
 import Txt from '../components/Txt';
 import LanguagePicker from '../components/LanguagePicker';
 import { LANGUAGE_OPTIONS } from '../i18n/languages';
 import { useToast } from '../components/Toast';
-import Card from '../components/Card';
 import {
   BackdropGlyph,
   BellGlyph,
@@ -35,9 +30,9 @@ import {
   FaceGlyph,
   IconProps,
   ClockGlyph,
+  EyeGlyph,
   LockGlyph,
   StarGlyph,
-  FlameGlyph,
   HelpGlyph,
   PencilGlyph,
   SettingsGlyph,
@@ -47,8 +42,9 @@ import {
   SparklesGlyph,
   UserGlyph,
 } from '../components/icons';
+import { useDemo } from '../features/demo/useDemo';
+import EditAnswers from '../features/interview/EditAnswers';
 import ShareProfileSheet from '../features/share/ShareProfileSheet';
-import { bestStreakLabel } from '../lib/format';
 import { levelProgress, xpToNextLevel } from '../lib/levels';
 import { buildAccountExport, ExportError } from '../features/account/exportData';
 import { supabase } from '../lib/supabase';
@@ -62,10 +58,12 @@ import {
 } from '../store/slices/gamificationSlice';
 import { setTheme } from '../store/slices/themeSlice';
 import {
-  layout,
+  accentInk,
+  borderWidth,
   colors,
-  fonts,
-  PILLARS,
+  glassColors,
+  layout,
+  PILLAR_LABELS,
   radius,
   softSurface,
   spacing,
@@ -81,13 +79,11 @@ type Props = CompositeScreenProps<
   NativeStackScreenProps<AppStackParamList>
 >;
 
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
+const AVATAR = 112;
 
-type SectionKey = 'avatar' | 'theme' | 'language' | 'goals' | 'privacy' | 'help';
+type SectionKey = 'avatar' | 'theme' | 'language' | 'privacy' | 'help';
 
-/** A row inside an opened "Make GROW yours" group. */
+/** A row inside an opened settings row. */
 function SubRow({
   label,
   value,
@@ -131,25 +127,28 @@ function SubRow({
   );
 }
 
-/** One "Make GROW yours" row: icon well, label, detail and chevron. */
+/** One settings row: icon, label, the current choice if there is one, and a chevron. */
 function SettingsRow({
   icon,
   label,
   detail,
   open,
   onPress,
+  testID,
 }: {
   icon: React.ReactNode;
   label: string;
-  detail: string;
+  detail?: string;
   /** Undefined for rows that navigate instead of opening in place. */
   open?: boolean;
   onPress: () => void;
+  testID?: string;
 }) {
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={detail ? `${label}, ${detail}` : label}
       accessibilityState={open === undefined ? undefined : { expanded: open }}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
@@ -157,9 +156,11 @@ function SettingsRow({
       <View style={styles.iconWell}>{icon}</View>
       <View style={styles.rowText}>
         <Txt variant="bodySemi">{label}</Txt>
-        <Txt variant="caption" color={colors.inkSoft} numberOfLines={1}>
-          {detail}
-        </Txt>
+        {detail ? (
+          <Txt variant="caption" numberOfLines={2}>
+            {detail}
+          </Txt>
+        ) : null}
       </View>
       <View style={open ? (i18n.dir(i18n.language) === 'rtl' ? styles.chevronOpenRtl : styles.chevronOpen) : undefined}>
         <ChevronGlyph color={colors.inkSoft} />
@@ -168,29 +169,47 @@ function SettingsRow({
   );
 }
 
+function SettingsGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <GlassCard variant="list">
+      <CardHeader title={title} />
+      {children}
+    </GlassCard>
+  );
+}
+
 function ProfileSkeleton() {
   return (
-    <View style={styles.skeletonWrap}>
-      <Skeleton width={180} height={34} style={styles.skeletonBlock} />
-      <Skeleton width={120} height={120} borderRadius={60} style={styles.skeletonBlock} />
-      <Skeleton height={170} style={styles.skeletonBlock} />
-      <Skeleton height={110} style={styles.skeletonBlock} />
-      <Skeleton height={320} style={styles.skeletonBlock} />
-    </View>
+    <SkeletonGroup style={styles.skeleton}>
+      <Skeleton width={180} height={34} />
+      <View style={styles.identity}>
+        <SkeletonCircle size={AVATAR} />
+        <Skeleton width={120} height={25} />
+      </View>
+      <GlassCard>
+        <CardHeaderSkeleton />
+        <Skeleton height={8} />
+      </GlassCard>
+      <GlassCard>
+        <ListCardSkeleton rows={4} />
+      </GlassCard>
+    </SkeletonGroup>
   );
 }
 
 export function ProfileScreen({ navigation }: Props) {
   const { t } = useTranslation();
+  const demo = useDemo();
   const theme = useTheme();
   const dispatch = useAppDispatch();
   const toast = useToast();
-  const { profile, goals, loading } = useAppSelector((state) => state.user);
+  const fold = useFold();
+  const { profile, goals, error } = useAppSelector((state) => state.user);
   const gamification = useAppSelector((state) => state.gamification);
-  const questsState = useAppSelector((state) => state.quests);
   const [exporting, setExporting] = useState(false);
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [editingAnswers, setEditingAnswers] = useState(false);
 
   useEffect(() => {
     dispatch(fetchProfile());
@@ -203,7 +222,7 @@ export function ProfileScreen({ navigation }: Props) {
   );
 
   const toggle = (key: SectionKey) => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    fold();
     setOpenSection((cur) => (cur === key ? null : key));
   };
 
@@ -301,10 +320,9 @@ export function ProfileScreen({ navigation }: Props) {
   const toNext = xpToNextLevel(totalXp);
   const progress = levelProgress(totalXp);
   const streak = gamification.currentStreak;
-  const activeQuests = questsState.quests.filter((q) => !q.skipped);
 
   return (
-    <Screen scroll>
+    <Screen scroll contentStyle={styles.page}>
       <Backdrop
         height={620}
         blobs={[
@@ -312,159 +330,108 @@ export function ProfileScreen({ navigation }: Props) {
           { x: 0.95, y: 380, r: 230, color: colors.pillar.spirituality, strength: 0.12 },
         ]}
       />
-      {loading && !profile ? (
+      {!profile && !error ? (
         <ProfileSkeleton />
       ) : (
         <>
-          <FadeInUp style={styles.heading}>
-            <Txt variant="caption" color={colors.inkSoft}>
-              {t('profile.aLittleMoreYou')}
-            </Txt>
-            <Txt variant="title" style={styles.headingTitle}>
-              {t('profile.yourProfile')}
-            </Txt>
-          </FadeInUp>
+          <Txt variant="title" accessibilityRole="header">
+            {t('profile.yourProfile')}
+          </Txt>
 
-          <FadeInUp delay={60} style={styles.identity}>
-            <HeroTarget heroKey="avatar">
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel={t('profile.editYourAvatar')}
-                onPress={() => navigation.navigate('AvatarCreator')}
-                pressedScale={0.95}
-                style={styles.avatarRim}
-              >
-                <ProfileAvatar profile={profile} size={108} mood="happy" />
-              </PressableScale>
-            </HeroTarget>
-            <View style={styles.identityText}>
-              <Txt variant="title" numberOfLines={1}>
-                {profile?.first_name ?? t('profile.you')}
-              </Txt>
-              {profile?.username ? (
-                <Txt variant="caption" color={colors.inkSoft} numberOfLines={1}>
-                  {`@${profile.username}`}
-                </Txt>
-              ) : null}
-              <View style={styles.inline}>
-                <SparklesGlyph />
-                <Txt variant="label" color={colors.accent} style={styles.inlineText} numberOfLines={1}>
-                  {t('profile.level', { level: gamification.level, title })}
-                </Txt>
-              </View>
-              <View style={styles.identityActions}>
-                <Pressable
+          {profile ? (
+            <FadeInUp style={styles.identity}>
+              <HeroTarget heroKey="avatar">
+                <PressableScale
                   accessibilityRole="button"
-                  accessibilityLabel={t('profile.editProfile')}
+                  accessibilityLabel={t('profile.editYourAvatar')}
                   onPress={() => navigation.navigate('AvatarCreator')}
-                  hitSlop={8}
-                  style={({ pressed }) => [styles.actionPill, pressed && styles.pressed]}
+                  pressedScale={0.95}
+                  style={styles.avatarRim}
                 >
-                  <PencilGlyph size={14} />
-                  <Txt variant="bodySemi" color={colors.accent} style={styles.actionText}>
-                    {t('profile.edit')}
+                  <ProfileAvatar profile={profile} size={AVATAR - 12} mood="happy" />
+                  <View style={styles.avatarEdit} pointerEvents="none">
+                    <PencilGlyph color={accentInk()} />
+                  </View>
+                </PressableScale>
+              </HeroTarget>
+              <View style={styles.identityText}>
+                <Txt variant="heading" numberOfLines={2}>
+                  {profile.first_name || t('profile.you')}
+                </Txt>
+                {profile.username ? (
+                  // On the bare sky, where the softer ink is too weak.
+                  <Txt variant="caption" color={colors.ink} numberOfLines={1}>
+                    {`@${profile.username}`}
                   </Txt>
-                </Pressable>
+                ) : null}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('profile.shareProfile')}
                   onPress={() => setSharing(true)}
-                  hitSlop={8}
                   style={({ pressed }) => [styles.actionPill, pressed && styles.pressed]}
                 >
-                  <ShareGlyph size={15} />
-                  <Txt variant="bodySemi" color={colors.accent} style={styles.actionText}>
+                  <ShareGlyph size={16} color={accentInk()} />
+                  <Txt variant="bodySemi" color={accentInk()} style={styles.actionText}>
                     {t('profile.share')}
                   </Txt>
                 </Pressable>
               </View>
-            </View>
+            </FadeInUp>
+          ) : (
+            // The settings below still work, sign-out included.
+            <GlassCard>
+              <CardError onRetry={() => void dispatch(fetchProfile())} />
+            </GlassCard>
+          )}
+
+          <FadeInUp delay={60}>
+            <GlassCard>
+              {gamification.loaded ? (
+                <>
+                  <CardHeader
+                    title={t('profile.level', { level: gamification.level, title })}
+                    chip={streak > 0 ? t('dashboard.streakMeta', { count: streak }) : undefined}
+                    value={<BigNumber value={totalXp} revealKey="profile.xp" />}
+                    unit={t('dashboard.unitXp')}
+                  />
+                  <View style={styles.xpTrack}>
+                    <View style={[styles.xpFill, { width: `${Math.round(progress * 100)}%` }]} />
+                  </View>
+                  {toNext > 0 ? (
+                    <Txt variant="caption" style={styles.toNext}>
+                      {t('profile.xpToLevel', {
+                        xp: toNext.toLocaleString(appLocale()),
+                        level: gamification.level + 1,
+                      })}
+                    </Txt>
+                  ) : null}
+                </>
+              ) : gamification.error && !gamification.loading ? (
+                <CardError onRetry={() => void dispatch(fetchGamification())} />
+              ) : (
+                <SkeletonGroup>
+                  <CardHeaderSkeleton />
+                  <Skeleton height={8} />
+                </SkeletonGroup>
+              )}
+            </GlassCard>
           </FadeInUp>
 
-          {profile?.avatar_mode !== 'photo' ? (
-            <FadeInUp delay={90}>
+          {profile && profile.avatar_mode !== 'photo' ? (
+            <FadeInUp delay={120}>
               <BecomingCard
-                avatarConfig={profile?.avatar_config}
+                avatarConfig={profile.avatar_config}
                 onEdit={(who) => navigation.navigate('AvatarCreator', { who })}
               />
             </FadeInUp>
           ) : null}
 
-          <FadeInUp delay={120} style={styles.growth}>
-            <View style={styles.growthHeader}>
-              <Txt variant="heading">{t('common.xp', { count: totalXp, formatted: totalXp.toLocaleString(appLocale()) })}</Txt>
-              <Txt variant="label" color={colors.inkSoft}>
-                {t('profile.levelAhead', { level: gamification.level + 1 })}
-              </Txt>
-            </View>
-            <View style={styles.xpTrack}>
-              <View style={[styles.xpFill, { width: `${Math.round(progress * 100)}%` }]} />
-            </View>
-            <Txt variant="caption" color={colors.inkSoft}>
-              {t('profile.xpToYourNext', { xp: toNext.toLocaleString(appLocale()) })}
-            </Txt>
-            <View style={styles.streakPill}>
-              <FlameGlyph />
-              <View style={styles.streakText}>
-                <Txt variant="bodySemi" color={colors.accent}>
-                  {streak > 0 ? t('profile.dayStreak', { streak }) : t('profile.startAStreakToday')}
-                </Txt>
-                <Txt variant="caption" color={colors.inkSoft}>
-                  {streak > 0
-                    ? t('profile.smallStepsRealMomentum')
-                    : bestStreakLabel(gamification.bestStreak)}
-                </Txt>
-              </View>
-            </View>
-          </FadeInUp>
-
-          <FadeInUp delay={180}>
-            <View style={styles.sectionHeader}>
-              <Txt variant="heading">{t('profile.yourPillars')}</Txt>
-              <Txt variant="caption" color={colors.inkSoft}>
-                {t('profile.todaySBalance')}
-              </Txt>
-            </View>
-            <View style={styles.pillarRow}>
-              {PILLARS.map((pillar) => {
-                const items = activeQuests.filter((q) => q.pillar === pillar);
-                const done = items.filter((q) => q.completed).length;
-                return (
-                  <View key={pillar} style={styles.pillarCell}>
-                    <PillarBubble
-                      pillar={pillar}
-                      score={questsState.pillarScores[pillar] ?? 0}
-                      size={54}
-                      done={done}
-                      total={items.length}
-                      expanded={false}
-                      compact
-                      onPress={() => navigation.navigate('MainTabs', { screen: 'Quests' })}
-                    />
-                    <Txt variant="caption" color={colors.inkSoft} style={styles.pillarCount}>
-                      {`${done}/${items.length}`}
-                    </Txt>
-                  </View>
-                );
-              })}
-            </View>
-          </FadeInUp>
-
-          {/* Settings, grouped by what they are about. Only the group
-              headers and rows show; details fold away until opened. */}
-          <FadeInUp delay={240}>
-            <Txt variant="heading" style={styles.sectionTitle}>
-              {t('profile.makeGrowYours')}
-            </Txt>
-
-            <Txt variant="label" style={styles.groupLabel}>
-              {t('profile.you')}
-            </Txt>
-            <Card padded={false} style={styles.settings}>
+          {/* Settings, grouped by what they are about. */}
+          <FadeInUp delay={180} style={styles.groups}>
+            <SettingsGroup title={t('profile.you')}>
               <SettingsRow
                 icon={<FaceGlyph size={20} color={colors.ink} />}
                 label={t('profile.avatarPhoto')}
-                detail={t('profile.howYouShowUp')}
                 open={openSection === 'avatar'}
                 onPress={() => toggle('avatar')}
               />
@@ -484,11 +451,13 @@ export function ProfileScreen({ navigation }: Props) {
                     icon={CameraGlyph}
                     label={t('profile.profilePicture')}
                     value={
-                      profile?.avatar_mode === 'ai'
-                        ? t('profile.aiAvatar')
-                        : profile?.avatar_mode === 'photo'
-                          ? t('profile.photo')
-                          : t('profile.avatar')
+                      !profile
+                        ? undefined
+                        : profile.avatar_mode === 'ai'
+                          ? t('profile.aiAvatar')
+                          : profile.avatar_mode === 'photo'
+                            ? t('profile.photo')
+                            : t('profile.avatar')
                     }
                     onPress={() => navigation.navigate('EditPhoto')}
                   />
@@ -530,7 +499,8 @@ export function ProfileScreen({ navigation }: Props) {
                           </View>
                           <Txt
                             variant="caption"
-                            color={selected ? colors.accent : colors.inkSoft}
+                            color={selected ? accentInk() : colors.inkSoft}
+                            align="center"
                             style={styles.themeName}
                           >
                             {t(`themes.${option.id}`)}
@@ -541,60 +511,35 @@ export function ProfileScreen({ navigation }: Props) {
                   </View>
                 </View>
               ) : null}
-            </Card>
+            </SettingsGroup>
 
-            <Txt variant="label" style={styles.groupLabel}>
-              {t('profile.growth')}
-            </Txt>
-            <Card padded={false} style={styles.settings}>
+            <SettingsGroup title={t('profile.growth')}>
               <SettingsRow
+                testID="profile-answers"
                 icon={<SettingsGlyph />}
-                label={t('profile.goalsPillars')}
-                detail={t('profile.chooseWhatMattersTo')}
-                open={openSection === 'goals'}
-                onPress={() => toggle('goals')}
+                label={t('answers.title')}
+                detail={
+                  goals?.focus_pillar
+                    ? t('answers.focusValue', { pillar: PILLAR_LABELS[goals.focus_pillar] })
+                    : undefined
+                }
+                onPress={() => setEditingAnswers(true)}
               />
-              {openSection === 'goals' ? (
-                <View style={styles.subList}>
-                  <SubRow label={t('profile.workouts')} value={t('profile.perWeek', { value: goals?.workouts_per_week ?? '-' })} />
-                  <SubRow label={t('profile.sleep')} value={t('profile.hours', { value: goals?.sleep_target_hours ?? '-' })} />
-                  <SubRow label={t('profile.water')} value={t('profile.liters', { value: goals?.water_liters_per_day ?? '-' })} />
-                  <SubRow label={t('profile.callingParents')} value={goals?.call_parents_frequency ? labelFor('options', goals.call_parents_frequency) : '-'} />
-                  <SubRow
-                    label={t('profile.deepWork')}
-                    value={t('profile.hoursPerWeek', { value: goals?.deep_work_hours_per_week ?? '-' })}
-                  />
-                  <SubRow label={t('profile.funTime')} value={t('profile.hoursPerWeek', { value: goals?.weekly_fun_hours ?? '-' })} />
-                  <SubRow
-                    label={t('profile.practice')}
-                    value={
-                      goals?.prayer_frequency === '5_daily'
-                        ? t('profile.n5DailyPrayers')
-                        : `${goals?.prayer_frequency ?? '-'}`
-                    }
-                  />
-                </View>
-              ) : null}
               <Hairline style={styles.divider} />
               <SettingsRow
                 icon={<StarGlyph size={20} color={colors.ink} />}
                 label={t('profile.achievements')}
-                detail={t('profile.badgesYouHaveEarned')}
                 onPress={() => navigation.navigate('Achievements')}
               />
               <Hairline style={styles.divider} />
               <SettingsRow
                 icon={<UserGlyph />}
                 label={t('profile.friends')}
-                detail={t('profile.inviteCompareCheerOn')}
                 onPress={() => navigation.navigate('Friends')}
               />
-            </Card>
+            </SettingsGroup>
 
-            <Txt variant="label" style={styles.groupLabel}>
-              {t('profile.preferences')}
-            </Txt>
-            <Card padded={false} style={styles.settings}>
+            <SettingsGroup title={t('profile.preferences')}>
               <SettingsRow
                 icon={<GlobeGlyph size={20} color={colors.ink} />}
                 label={t('language.title')}
@@ -614,26 +559,28 @@ export function ProfileScreen({ navigation }: Props) {
               <SettingsRow
                 icon={<BellGlyph size={20} color={colors.ink} />}
                 label={t('profile.reminders')}
-                detail={t('profile.dailyCheckInsAnd')}
                 onPress={() => navigation.navigate('NotificationSettings')}
               />
               <Hairline style={styles.divider} />
               <SettingsRow
                 icon={<ClockGlyph size={20} color={colors.ink} />}
                 label={t('profile.timezone')}
-                detail={profile?.timezone ?? 'UTC'}
+                detail={profile?.timezone}
                 onPress={() => navigation.navigate('TimezonePicker')}
               />
-            </Card>
+              <Hairline style={styles.divider} />
+              <SettingsRow
+                icon={<EyeGlyph size={20} color={colors.ink} />}
+                label={t('demo.title')}
+                detail={t(demo.active ? 'demo.leave' : 'demo.detail')}
+                onPress={demo.active ? demo.stop : demo.start}
+              />
+            </SettingsGroup>
 
-            <Txt variant="label" style={styles.groupLabel}>
-              {t('profile.accountHelp')}
-            </Txt>
-            <Card padded={false} style={styles.settings}>
+            <SettingsGroup title={t('profile.accountHelp')}>
               <SettingsRow
                 icon={<HelpGlyph />}
                 label={t('profile.helpSupport')}
-                detail={t('profile.weReHereFor')}
                 open={openSection === 'help'}
                 onPress={() => toggle('help')}
               />
@@ -650,7 +597,6 @@ export function ProfileScreen({ navigation }: Props) {
               <SettingsRow
                 icon={<ShieldCheckGlyph />}
                 label={t('profile.privacyData')}
-                detail={t('profile.yourDataYourChoices')}
                 open={openSection === 'privacy'}
                 onPress={() => toggle('privacy')}
               />
@@ -668,20 +614,14 @@ export function ProfileScreen({ navigation }: Props) {
               <SettingsRow
                 icon={<LockGlyph size={20} color={colors.ink} />}
                 label={t('profile.signOut')}
-                detail={t('profile.youCanSignBack2')}
                 onPress={confirmLogout}
               />
-            </Card>
+            </SettingsGroup>
           </FadeInUp>
-
-          <View style={styles.footer}>
-            <Txt variant="caption" color={colors.inkSoft}>
-              {t('profile.growAtYourOwn')}
-            </Txt>
-          </View>
         </>
       )}
       <ShareProfileSheet visible={sharing} onClose={() => setSharing(false)} />
+      {editingAnswers ? <EditAnswers onClose={() => setEditingAnswers(false)} /> : null}
     </Screen>
   );
 }
@@ -691,80 +631,71 @@ const styles = themed(() =>
     pressed: {
       opacity: 0.7,
     },
-    heading: {
-      marginTop: spacing.xl,
+    // Leaves room for the demo badge, which hangs in the middle of the top edge.
+    page: {
+      paddingTop: spacing.xxl + spacing.xs,
+      gap: layout.gap,
     },
-    headingTitle: {
-      marginTop: 2,
+    skeleton: {
+      gap: layout.gap,
+    },
+    groups: {
+      gap: layout.gap,
     },
     identity: {
       flexDirection: 'row',
       alignItems: 'center',
-      marginTop: spacing.xl,
-      marginBottom: layout.gap,
+      marginVertical: spacing.sm,
       // Above the cards below, so the avatar flying in from Today
       // (HeroTarget) passes over them. No background, so no shadow.
       zIndex: 2,
       elevation: 12,
     },
     avatarRim: {
-      width: 120,
-      height: 120,
-      borderRadius: 60,
+      width: AVATAR,
+      height: AVATAR,
+      borderRadius: AVATAR / 2,
       alignItems: 'center',
       justifyContent: 'center',
       ...softSurface(2),
     },
+    avatarEdit: {
+      position: 'absolute',
+      end: 0,
+      bottom: 0,
+      width: 32,
+      height: 32,
+      borderRadius: radius.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: borderWidth.hairline,
+      borderColor: withAlpha(colors.ink, 0.24),
+      backgroundColor: colors.card,
+    },
     identityText: {
       flex: 1,
-      marginStart: 22,
-      gap: spacing.sm,
-    },
-    inline: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    inlineText: {
-      marginStart: 6,
-      flexShrink: 1,
+      alignItems: 'flex-start',
+      marginStart: spacing.lg,
+      gap: spacing.xs,
     },
     actionPill: {
       flexDirection: 'row',
       alignItems: 'center',
-      minHeight: 36,
-      paddingHorizontal: spacing.md,
+      minHeight: layout.touch,
+      marginTop: spacing.xs,
+      paddingHorizontal: spacing.lg,
       borderRadius: radius.pill,
-      borderWidth: 1,
+      borderWidth: borderWidth.hairline,
       borderColor: withAlpha(colors.accent, 0.35),
-      backgroundColor: withAlpha(colors.accent, 0.08),
+      backgroundColor: glassColors().fill,
     },
     actionText: {
-      marginStart: 6,
-      fontSize: 14,
-    },
-    identityActions: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      columnGap: spacing.sm,
-      rowGap: spacing.xs,
-      marginTop: spacing.xs,
-    },
-    growth: {
-      marginTop: spacing.xl,
-      padding: 20,
-      gap: spacing.md,
-      borderRadius: radius.lg,
-      ...softSurface(2),
-    },
-    growthHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
+      marginStart: spacing.sm,
     },
     xpTrack: {
       height: 8,
       borderRadius: 4,
-      backgroundColor: colors.paperAlt,
+      backgroundColor: withAlpha(colors.ink, 0.12),
       overflow: 'hidden',
     },
     xpFill: {
@@ -772,48 +703,8 @@ const styles = themed(() =>
       borderRadius: 4,
       backgroundColor: colors.gold,
     },
-    streakPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      padding: spacing.md,
-      borderRadius: radius.md,
-      backgroundColor: withAlpha(colors.accent, 0.14),
-    },
-    streakText: {
-      flex: 1,
-    },
-    sectionHeader: {
-      flexDirection: 'row',
-      alignItems: 'baseline',
-      justifyContent: 'space-between',
-      marginTop: spacing.xl,
-    },
-    sectionTitle: {
-      marginTop: spacing.xl,
-    },
-    pillarRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginTop: spacing.lg,
-    },
-    pillarCell: {
-      width: 63,
-      alignItems: 'center',
-    },
-    pillarCount: {
-      marginTop: 22,
-      fontSize: 12,
-    },
-    settings: {
-      paddingVertical: 2,
-      paddingHorizontal: spacing.lg,
-      borderRadius: radius.lg,
-    },
-    groupLabel: {
-      marginTop: spacing.lg,
-      marginBottom: spacing.sm,
-      marginStart: spacing.xs,
+    toNext: {
+      marginTop: spacing.sm,
     },
     subLeft: {
       flexDirection: 'row',
@@ -826,7 +717,8 @@ const styles = themed(() =>
     row: {
       flexDirection: 'row',
       alignItems: 'center',
-      minHeight: 65,
+      minHeight: 60,
+      paddingVertical: spacing.sm,
     },
     iconWell: {
       width: 36,
@@ -834,7 +726,7 @@ const styles = themed(() =>
       borderRadius: radius.sm,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.paper,
+      backgroundColor: withAlpha(colors.ink, 0.08),
     },
     rowText: {
       flex: 1,
@@ -848,7 +740,7 @@ const styles = themed(() =>
       transform: [{ rotate: '-90deg' }],
     },
     divider: {
-      backgroundColor: colors.line,
+      backgroundColor: withAlpha(colors.ink, 0.1),
     },
     subList: {
       marginStart: 48,
@@ -858,7 +750,8 @@ const styles = themed(() =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      minHeight: 44,
+      minHeight: layout.touch,
+      paddingVertical: spacing.xs,
     },
     subRight: {
       flexDirection: 'row',
@@ -870,16 +763,16 @@ const styles = themed(() =>
       marginEnd: spacing.xs,
       flexShrink: 1,
     },
+    // The full width of the card, so "Parchment" fits at a large font size.
     themeBlock: {
-      paddingVertical: spacing.sm,
+      marginStart: 0,
     },
     themeGrid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      marginTop: spacing.sm,
     },
     themeOption: {
-      width: '25%',
+      width: '33.33%',
       alignItems: 'center',
       paddingVertical: spacing.sm,
     },
@@ -901,20 +794,6 @@ const styles = themed(() =>
     },
     themeName: {
       marginTop: spacing.xs,
-      fontFamily: fonts.caption,
-    },
-    footer: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: spacing.xl,
-      marginBottom: spacing.lg,
-    },
-    skeletonWrap: {
-      paddingTop: spacing.xl,
-    },
-    skeletonBlock: {
-      marginBottom: spacing.lg,
     },
   }),
 );

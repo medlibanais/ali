@@ -84,7 +84,8 @@ export const setTheme = createAsyncThunk<ThemeId, ThemeId, { state: { theme: The
  * Reconciles this device with the theme saved on the profile, once the
  * profile has loaded. A change still waiting to upload wins (it is newer);
  * otherwise the profile wins, so a theme picked on another device follows
- * the user here. An empty profile value adopts this device's theme.
+ * the user here. An empty profile adopts a theme picked on this device, never
+ * the plain default: that would overwrite the choice of another device.
  */
 export const syncThemeWithProfile = createAsyncThunk<
   void,
@@ -94,6 +95,7 @@ export const syncThemeWithProfile = createAsyncThunk<
   const local = getState().theme.themeId;
   const pending = (await readLocal(THEME_PENDING_KEY)) === '1';
   if (pending || !isThemeId(remote)) {
+    if (!pending && !isThemeId(await readLocal(THEME_STORAGE_KEY))) return;
     if (remote !== local && (await pushToProfile(local))) {
       await writeLocal(THEME_PENDING_KEY, null);
     } else if (remote === local) {

@@ -33,7 +33,6 @@
     }
   },
   "dependencies": {
-    "@expo-google-fonts/anton": "^0.2.3",
     "@expo-google-fonts/cairo": "^0.2.3",
     "@expo-google-fonts/inter": "^0.2.3",
     "@expo-google-fonts/jetbrains-mono": "^0.2.3",

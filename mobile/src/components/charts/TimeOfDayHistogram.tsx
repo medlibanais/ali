@@ -4,7 +4,7 @@
 //
 // - Responsive: measures its own width; bars, gaps and the tooltip are
 //   derived from it, so it fits a 320 px phone and a wide web column.
-// - Animates on mount: bars rise from the baseline with a stagger
+// - Animates on mount: bars rise from the baseline with the growBar recipe
 //   (native driver: transform + opacity only). Reduce Motion skips it.
 // - Tap a bar for a tooltip with the range, count, share and per-day
 //   average. Tap it again (or another bar) to close or switch.
@@ -26,6 +26,7 @@ import {
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import Txt from '../Txt';
 import { niceMax, type TimeBin, type TimeOfDay } from '../../features/analytics/patterns';
+import { growBar, itemDelay, markSeen, visitOf } from '../../lib/motionRecipes';
 import { colors, radius, spacing, themed, withAlpha, pillarInk } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
 
@@ -35,8 +36,7 @@ const LABEL_H = 46;
 const VALUE_H = 20;
 const TIP_W = 168;
 const TIP_H = 70;
-const RISE_MS = 620;
-const STAGGER_MS = 110;
+const REVEAL_KEY = 'insights.timeOfDay';
 const MIN_BAR_PX = 4;
 const useNative = Platform.OS !== 'web';
 
@@ -188,16 +188,18 @@ export function TimeOfDayHistogram({ bins }: TimeOfDayHistogramProps) {
       .catch(() => false)
       .then((reduce) => {
         if (cancelled) return;
-        if (reduce) {
+        const form = growBar[visitOf(REVEAL_KEY, reduce)];
+        markSeen(REVEAL_KEY);
+        if (form.duration <= 0) {
           progress.forEach((v) => v.setValue(1));
           return;
         }
         anim = Animated.stagger(
-          STAGGER_MS,
+          itemDelay(form, 1, progress.length),
           progress.map((v) =>
             Animated.timing(v, {
               toValue: 1,
-              duration: RISE_MS,
+              duration: form.duration,
               easing: Easing.out(Easing.cubic),
               useNativeDriver: useNative,
             }),

@@ -1,20 +1,32 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import GlassCard from '../../components/GlassCard';
 import LoadingDots from '../../components/LoadingDots';
+import { DIFFICULTY_LABELS } from '../../components/QuestRow';
+import Skeleton, { SkeletonGroup } from '../../components/Skeleton';
+import StateCard from '../../components/StateCard';
+import { useInputText } from '../../components/useInputText';
 import Txt from '../../components/Txt';
 import { CloseGlyph, PillarGlyph, SearchGlyph } from '../../components/icons';
 import {
+  accentInk,
+  borderWidth,
   colors,
   fonts,
+  glassColors,
+  isDarkPalette,
+  layout,
   PILLAR_LABELS,
-  pillarPastels,
+  pillarInk,
   radius,
   spacing,
   themed,
+  TYPE,
+  withAlpha,
 } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
-import { relevanceBand, relevanceLabel, type QuestSearchResult } from './logic';
+import type { QuestSearchResult } from './logic';
 import type { QuestSearchState } from './useQuestSearch';
 
 interface SearchBarProps {
@@ -25,12 +37,13 @@ interface SearchBarProps {
 
 export function QuestSearchBar({ value, onChangeText, searching }: SearchBarProps) {
   const { t } = useTranslation();
+  const inputText = useInputText();
   useTheme();
   return (
     <View style={styles.bar}>
       <View style={styles.leading} pointerEvents="none">
         {searching ? (
-          <LoadingDots color={colors.accent} size={4} accessibilityLabel={t('questSearch.searching')} />
+          <LoadingDots color={accentInk()} size={4} accessibilityLabel={t('questSearch.searching')} />
         ) : (
           <SearchGlyph size={20} color={colors.inkSoft} />
         )}
@@ -39,13 +52,14 @@ export function QuestSearchBar({ value, onChangeText, searching }: SearchBarProp
         value={value}
         onChangeText={onChangeText}
         placeholder={t('questSearch.searchAllQuestsE')}
-        placeholderTextColor={colors.inkFaint}
+        placeholderTextColor={colors.inkSoft}
         accessibilityLabel={t('questSearch.searchTheQuestLibrary')}
         accessibilityHint={t('questSearch.findsQuestsByMeaning')}
         returnKeyType="search"
         autoCorrect={false}
         maxLength={200}
-        style={styles.input}
+        maxFontSizeMultiplier={TYPE.body.maxScale}
+        style={[styles.input, inputText]}
       />
       {value.length > 0 ? (
         <Pressable
@@ -61,47 +75,31 @@ export function QuestSearchBar({ value, onChangeText, searching }: SearchBarProp
   );
 }
 
-function RelevancePill({ relevance }: { relevance: number }) {
-  const band = relevanceBand(relevance);
-  const tint =
-    band === 'strong' ? colors.accent : band === 'good' ? colors.gold : colors.inkFaint;
-  return (
-    <View style={[styles.pill, { borderColor: tint }]}>
-      <Txt variant="caption" color={tint}>
-        {relevanceLabel(relevance)}
-      </Txt>
-    </View>
-  );
-}
-
 function ResultCard({ quest }: { quest: QuestSearchResult }) {
   const { t } = useTranslation();
-  const pastel = pillarPastels(quest.pillar).base;
   const minutes = quest.timeEstimateMinutes ? t('questSearch.min', { timeEstimateMinutes: quest.timeEstimateMinutes }) : '';
   return (
-    <View
+    <GlassCard
       style={styles.card}
-      accessible
       accessibilityLabel={t('questSearch.questXpRelevancePercent', { title: quest.title, pillar: PILLAR_LABELS[quest.pillar], xpReward: quest.xpReward, relevance: quest.relevance, description: quest.description })}
     >
       <View style={styles.cardHead}>
-        <View style={[styles.glyph, { backgroundColor: pastel }]}>
-          <PillarGlyph pillar={quest.pillar} size={16} color={colors.ink} />
+        <View style={[styles.glyph, { backgroundColor: withAlpha(pillarInk(quest.pillar), 0.16) }]}>
+          <PillarGlyph pillar={quest.pillar} size={18} />
         </View>
         <View style={styles.cardTitle}>
           <Txt variant="bodySemi" numberOfLines={2}>
             {quest.title}
           </Txt>
           <Txt variant="caption" color={colors.inkSoft}>
-            {`${PILLAR_LABELS[quest.pillar]} · ${quest.difficulty} · ${quest.xpReward} XP${minutes}`}
+            {`${PILLAR_LABELS[quest.pillar]} · ${DIFFICULTY_LABELS[quest.difficulty]} · ${quest.xpReward} XP${minutes}`}
           </Txt>
         </View>
-        <RelevancePill relevance={quest.relevance} />
       </View>
       <Txt variant="body" color={colors.inkSoft} style={styles.desc}>
         {quest.description}
       </Txt>
-    </View>
+    </GlassCard>
   );
 }
 
@@ -110,40 +108,30 @@ export function QuestSearchResults({ search }: { search: QuestSearchState }) {
   useTheme();
   if (search.error) {
     return (
-      <View style={styles.message}>
-        <Txt variant="body" color={colors.danger}>
-          {search.error}
-        </Txt>
-        <Pressable
-          onPress={search.retry}
-          accessibilityRole="button"
-          accessibilityLabel={t('questSearch.tryTheSearchAgain')}
-          style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
-        >
-          <Txt variant="bodySemi" color={colors.accent}>
-            {t('questSearch.tryAgain')}
-          </Txt>
-        </Pressable>
-      </View>
+      <StateCard title={search.error} action={t('questSearch.tryAgain')} onAction={search.retry} />
     );
   }
   if (!search.query) {
     return (
-      <Txt variant="caption" color={colors.inkSoft} style={styles.message}>
+      <Txt variant="body" style={styles.message}>
         {t('questSearch.typeAtLeast3')}
       </Txt>
     );
   }
   if (search.results.length === 0) {
-    return (
-      <Txt variant="body" color={colors.inkSoft} style={styles.message}>
-        {search.searching ? t('questSearch.searchingTheQuestLibrary') : t('questSearch.noQuestsFound')}
-      </Txt>
+    return search.searching ? (
+      <SkeletonGroup accessibilityLabel={t('questSearch.searchingTheQuestLibrary')}>
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} height={112} borderRadius={radius.card} style={styles.skeleton} />
+        ))}
+      </SkeletonGroup>
+    ) : (
+      <StateCard title={t('questSearch.noQuestsFound')} />
     );
   }
   return (
     <View accessibilityRole="list" accessibilityLabel={t('questSearch.topQuestsFor', { length: search.results.length, query: search.query })}>
-      <Txt variant="label" color={colors.inkSoft} style={styles.heading}>
+      <Txt variant="label" color={colors.ink} style={styles.heading}>
         {t('questSearch.questLibraryBestMatches')}
       </Txt>
       {search.results.map((q) => (
@@ -159,28 +147,28 @@ const styles = themed(() =>
       flexDirection: 'row',
       alignItems: 'center',
       minHeight: 48,
-      borderWidth: 1.5,
-      borderColor: colors.line,
+      borderWidth: borderWidth.hairline,
+      borderColor: isDarkPalette() ? glassColors().border : colors.line,
       borderRadius: radius.pill,
-      backgroundColor: colors.card,
+      backgroundColor: glassColors().fill,
       marginBottom: spacing.md,
     },
     leading: {
-      width: 44,
+      width: layout.touch,
       alignItems: 'center',
       justifyContent: 'center',
     },
     input: {
       flex: 1,
-      minHeight: 44,
+      minHeight: layout.touch,
       fontFamily: fonts.body,
-      fontSize: 16,
+      fontSize: TYPE.body.size,
       color: colors.ink,
       paddingVertical: 0,
     },
     clear: {
-      width: 44,
-      height: 44,
+      width: layout.touch,
+      height: layout.touch,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -191,11 +179,6 @@ const styles = themed(() =>
       marginBottom: spacing.sm,
     },
     card: {
-      padding: spacing.lg,
-      borderRadius: radius.md,
-      backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: colors.line,
       marginBottom: spacing.md,
     },
     cardHead: {
@@ -203,22 +186,15 @@ const styles = themed(() =>
       alignItems: 'center',
     },
     glyph: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
+      width: 36,
+      height: 36,
+      borderRadius: radius.pill,
       alignItems: 'center',
       justifyContent: 'center',
       marginEnd: spacing.md,
     },
     cardTitle: {
       flex: 1,
-      marginEnd: spacing.sm,
-    },
-    pill: {
-      borderWidth: 1,
-      borderRadius: radius.pill,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 2,
     },
     desc: {
       marginTop: spacing.sm,
@@ -226,10 +202,8 @@ const styles = themed(() =>
     message: {
       marginVertical: spacing.md,
     },
-    retry: {
-      minHeight: 44,
-      justifyContent: 'center',
-      alignSelf: 'flex-start',
+    skeleton: {
+      marginBottom: spacing.md,
     },
   }),
 );

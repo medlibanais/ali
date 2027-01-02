@@ -1,6 +1,7 @@
 // Party Quests: pure helpers (types, progress, invite links, cheers).
 // No Supabase or React here so it is easy to unit test.
 
+import i18n from '../../i18n';
 import type { Pillar } from '../../theme/tokens';
 
 export type PartyDifficulty = 'easy' | 'medium' | 'hard';
@@ -98,19 +99,18 @@ export function partyProgress(members: readonly Pick<PartyMember, 'status'>[]): 
 
 /** Why the party cannot complete yet, or null when it is waiting on nobody. */
 export function waitingText(state: Pick<PartyState, 'status' | 'members'>, myId: string | null): string {
-  if (state.status === 'completed') return 'Party complete. Everyone got the XP.';
-  if (state.status === 'cancelled') return 'The host cancelled this party.';
-  if (state.status === 'expired') return 'This party ran out of time.';
+  if (state.status === 'completed') return i18n.t('party.completeAll');
+  if (state.status === 'cancelled') return i18n.t('party.hostCancelled');
+  if (state.status === 'expired') return i18n.t('party.outOfTime');
   const { done, total } = partyProgress(state.members);
-  if (total < PARTY_SIZE_MIN) return 'Invite at least one friend to start.';
+  if (total < PARTY_SIZE_MIN) return i18n.t('party.inviteOne');
   const me = state.members.find((m) => m.user_id === myId);
-  if (me && me.status !== 'done') return 'Do your part, then tap the button.';
-  const left = total - done;
-  return left === 1 ? 'Waiting for 1 friend.' : `Waiting for ${left} friends.`;
+  if (me && me.status !== 'done') return i18n.t('party.doYourPart');
+  return i18n.t('party.waitingFor', { count: total - done });
 }
 
 export function memberName(m: Pick<PartyMember, 'first_name' | 'username'>): string {
-  return m.first_name?.trim() || m.username || 'Friend';
+  return m.first_name?.trim() || m.username || i18n.t('party.friend');
 }
 
 /** Deep link that opens the app on the party invite. */
@@ -119,35 +119,48 @@ export function partyInviteLink(code: string): string {
 }
 
 export function partyInviteMessage(code: string, description: string): string {
-  return `Join my party quest on PrayerLock: "${description}". We all get the XP when everyone is done. ${partyInviteLink(code)}`;
+  return i18n.t('party.inviteMessage', { description, link: partyInviteLink(code) });
+}
+
+/** Supabase rejects with a plain object, not an Error. */
+function errorMessage(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    return String((error as { message: unknown }).message);
+  }
+  return String(error ?? '');
+}
+
+/** The party is gone, or you are not in it: trying again will not help. */
+export function isPartyNotFound(error: unknown): boolean {
+  return errorMessage(error).includes('party_not_found');
 }
 
 /** Turns an RPC error into a line for a toast. */
 export function partyErrorText(error: unknown): string {
-  const msg = error instanceof Error ? error.message : String(error ?? '');
-  if (msg.includes('invalid_code')) return 'That invite is not valid for you.';
-  if (msg.includes('party_full')) return 'This party is full.';
-  if (msg.includes('party_expired')) return 'This party ran out of time.';
-  if (msg.includes('party_closed')) return 'This party is already over.';
-  if (msg.includes('party_not_found')) return 'This party is not available.';
-  if (msg.includes('party_limit_reached')) return 'You can start 5 party quests a day.';
-  if (msg.includes('invalid_description')) return 'Describe the quest in 3 to 140 characters.';
-  if (msg.includes('daily_completion_limit')) return 'You reached today\'s quest limit.';
-  return 'Something went wrong. Try again.';
+  const msg = errorMessage(error);
+  if (msg.includes('invalid_code')) return i18n.t('party.inviteNotValid');
+  if (msg.includes('party_full')) return i18n.t('party.full');
+  if (msg.includes('party_expired')) return i18n.t('party.outOfTime');
+  if (msg.includes('party_closed')) return i18n.t('party.over');
+  if (msg.includes('party_not_found')) return i18n.t('party.notAvailable');
+  if (msg.includes('party_limit_reached')) return i18n.t('party.dailyPartyLimit');
+  if (msg.includes('invalid_description')) return i18n.t('party.describeQuest');
+  if (msg.includes('daily_completion_limit')) return i18n.t('party.dailyQuestLimit');
+  return i18n.t('common.somethingWrong');
 }
 
 export function previewReasonText(reason: PartyBlockReason | null): string | null {
   switch (reason) {
     case 'already_member':
-      return 'You are already in this party.';
+      return i18n.t('party.alreadyIn');
     case 'party_completed':
-      return 'This party is already complete.';
+      return i18n.t('party.alreadyComplete');
     case 'party_cancelled':
-      return 'The host cancelled this party.';
+      return i18n.t('party.hostCancelled');
     case 'party_expired':
-      return 'This party ran out of time.';
+      return i18n.t('party.outOfTime');
     case 'party_full':
-      return 'This party is full.';
+      return i18n.t('party.full');
     default:
       return null;
   }
@@ -156,9 +169,9 @@ export function previewReasonText(reason: PartyBlockReason | null): string | nul
 /** Why a member got less than the full XP (daily cap or limit). */
 export function awardNoteText(note: string | null): string | null {
   if (!note) return null;
-  if (note.includes('daily_xp_cap')) return 'Daily XP cap reached';
-  if (note.includes('daily_completion_limit')) return 'Daily quest limit reached';
-  return 'Not paid';
+  if (note.includes('daily_xp_cap')) return i18n.t('party.noteXpCap');
+  if (note.includes('daily_completion_limit')) return i18n.t('party.noteQuestLimit');
+  return i18n.t('party.noteNotPaid');
 }
 
 // ---------------------------------------------------------------- cheers

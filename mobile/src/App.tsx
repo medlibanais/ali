@@ -23,6 +23,7 @@ import { useAppDispatch, useAppSelector } from './store/hooks';
 import { hydrateTheme, syncThemeWithProfile } from './store/slices/themeSlice';
 import ThemeTransition from './components/ThemeTransition';
 import { usePushNotifications } from './features/notifications/usePushNotifications';
+import DemoBadge from './features/demo/DemoBadge';
 import OfflineBanner from './features/offline/OfflineBanner';
 import { holdSplash } from './lib/bootSplash';
 import { hydrateLanguage } from './store/slices/languageSlice';
@@ -141,6 +142,7 @@ function ThemedRoot() {
       </ThemeTransition>
       <CelebrationHost />
       {userId !== null ? <OfflineBanner /> : null}
+      <DemoBadge />
     </NavigationContainer>
     </View>
   );

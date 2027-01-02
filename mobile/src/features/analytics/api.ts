@@ -19,6 +19,9 @@ export interface DayScore {
   xp: number;
 }
 
+/** What the averages need. The dashboard may not know today's XP yet. */
+export type ScoredDay = Omit<DayScore, 'xp'>;
+
 interface ScoreRow {
   score_date: string;
   overall: number;
@@ -114,7 +117,7 @@ export function useAiInsights(userId: string | null) {
 // ---- Derived series helpers (pure functions, unit-testable) ----
 
 export function pillarAverages(
-  days: DayScore[],
+  days: ScoredDay[],
 ): { pillar: Pillar; value: number }[] {
   const pillars: Pillar[] = ['health', 'family', 'work', 'fun', 'spirituality'];
   return pillars.map((p) => ({
@@ -126,7 +129,7 @@ export function pillarAverages(
   }));
 }
 
-export function weekdayPerformance(days: DayScore[]): number[] {
+export function weekdayPerformance(days: ScoredDay[]): number[] {
   // index 0 = Sunday .. 6 = Saturday (UTC date key)
   const sums = new Array(7).fill(0);
   const counts = new Array(7).fill(0);
@@ -140,7 +143,7 @@ export function weekdayPerformance(days: DayScore[]): number[] {
   return sums.map((s, i) => (counts[i] > 0 ? Math.round(s / counts[i]) : 0));
 }
 
-export function funnel(days: DayScore[]): {
+export function funnel(days: ScoredDay[]): {
   assigned: number;
   completed: number;
   skipped: number;
@@ -166,15 +169,15 @@ export interface PeriodSummary {
 }
 
 
-function avgOverall(days: DayScore[]): number | null {
+function avgOverall(days: ScoredDay[]): number | null {
   const scored = days.filter((d) => d.assigned > 0);
   if (scored.length === 0) return null;
   return Math.round(scored.reduce((s, d) => s + d.overall, 0) / scored.length);
 }
 
 export function summarizePeriod(
-  current: DayScore[],
-  previous: DayScore[],
+  current: ScoredDay[],
+  previous: ScoredDay[],
 ): PeriodSummary {
   const f = funnel(current);
   const avgs = pillarAverages(current.filter((d) => d.assigned > 0));

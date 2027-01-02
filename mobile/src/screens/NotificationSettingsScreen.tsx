@@ -161,7 +161,7 @@ export function NotificationSettingsScreen() {
       <Txt variant="title" style={styles.title}>
         {t('notificationSettings.notifications')}
       </Txt>
-      <Txt variant="caption" color={colors.inkFaint} style={styles.subtitle}>
+      <Txt variant="caption" color={colors.inkSoft} style={styles.subtitle}>
         {t('notificationSettings.atMostMessagesPer', { count: prefs?.max_per_day ?? 3 })}
       </Txt>
 

@@ -4,12 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Button from '../components/Button';
-import Card from '../components/Card';
-import Hairline from '../components/Hairline';
+import CardHeader from '../components/CardHeader';
+import GlassCard from '../components/GlassCard';
 import Screen from '../components/Screen';
 import Txt from '../components/Txt';
 import { useToast } from '../components/Toast';
 import { CheckGlyph, PillarGlyph } from '../components/icons';
+import { formatNumber } from '../lib/formatNumber';
 import { playHaptic } from '../lib/haptics';
 import type { AppStackParamList } from '../navigation/types';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
@@ -19,12 +20,7 @@ import {
   skipQuest,
   undoQuest,
 } from '../store/slices/questsSlice';
-import {
-  colors,
-  PILLAR_LABELS,
-  radius,
-  spacing,
-  withAlpha, pillarInk } from '../theme/tokens';
+import { colors, layout, PILLAR_LABELS, spacing } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'QuestDetail'>;
@@ -41,17 +37,6 @@ const DIFFICULTY_LABELS: Record<string, string> = {
   },
 };
 
-function MetaRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.metaRow}>
-      <Txt variant="label">{label}</Txt>
-      <Txt variant="body" color={colors.inkSoft}>
-        {value}
-      </Txt>
-    </View>
-  );
-}
-
 export function QuestDetailScreen({ navigation, route }: Props) {
   const { t } = useTranslation();
   useTheme();
@@ -65,7 +50,6 @@ export function QuestDetailScreen({ navigation, route }: Props) {
   const completingId = useAppSelector((state) => state.quests.completingId);
 
   const quest = liveQuest ?? paramQuest;
-  const pillarColor = pillarInk(quest.pillar);
   const skipsLeft = DAILY_SKIP_LIMIT - skipsUsed;
   const busy = completingId === quest.quest_id;
 
@@ -118,74 +102,54 @@ export function QuestDetailScreen({ navigation, route }: Props) {
     }
   };
 
+  // What is unknown is left out, never filled in.
+  const facts = [
+    quest.time_estimate_minutes
+      ? t('questDetail.aboutMinutes', { time_estimate_minutes: quest.time_estimate_minutes })
+      : null,
+    quest.is_ai_generated ? t('questDetail.coachPick') : null,
+  ].filter((fact): fact is string => fact !== null);
+
   return (
-    <Screen scroll>
-      <View style={styles.header}>
+    <Screen scroll contentStyle={styles.content}>
+      <View>
         <View style={styles.pillarRow}>
           <PillarGlyph pillar={quest.pillar} size={22} />
-          <Txt variant="label" style={styles.pillarLabel}>
+          <Txt variant="label" color={colors.ink} style={styles.pillarLabel}>
             {PILLAR_LABELS[quest.pillar]}
           </Txt>
         </View>
-        <Txt variant="title" style={styles.title}>
+        <Txt variant="title" accessibilityRole="header" style={styles.title}>
           {quest.title}
         </Txt>
-        <View
-          style={[
-            styles.difficultyTag,
-            { backgroundColor: withAlpha(pillarColor, 0.12) },
-          ]}
-        >
-          <Txt variant="caption" color={pillarColor}>
-            {DIFFICULTY_LABELS[quest.difficulty] ?? quest.difficulty}
+        {quest.description ? (
+          <Txt variant="body" style={styles.description}>
+            {quest.description}
           </Txt>
-        </View>
+        ) : null}
       </View>
 
-      {quest.description ? (
-        <Txt variant="body" color={colors.inkSoft} style={styles.description}>
-          {quest.description}
-        </Txt>
-      ) : null}
-
-      <Card padded={false} style={styles.metaCard}>
-        <View style={styles.metaCell}>
-          <MetaRow label={t('questDetail.reward')} value={`${quest.xp_reward} XP`} />
-        </View>
-        <Hairline />
-        <View style={styles.metaCell}>
-          <MetaRow
-            label={t('questDetail.time')}
-            value={
-              quest.time_estimate_minutes
-                ? t('questDetail.aboutMinutes', { time_estimate_minutes: quest.time_estimate_minutes })
-                : t('questDetail.fitsInASpare')
-            }
-          />
-        </View>
-        <Hairline />
-        <View style={styles.metaCell}>
-          <MetaRow
-            label={t('questDetail.source')}
-            value={quest.is_ai_generated ? t('questDetail.coachPick') : t('questDetail.dailyPractice')}
-          />
-        </View>
-      </Card>
+      <GlassCard variant="list">
+        <CardHeader
+          title={t('questDetail.reward')}
+          chip={DIFFICULTY_LABELS[quest.difficulty] ?? quest.difficulty}
+          value={formatNumber(quest.xp_reward, i18n.language)}
+          unit="XP"
+          note={facts.length > 0 ? facts.join(' / ') : undefined}
+        />
+      </GlassCard>
 
       {quest.why_this_matters ? (
-        <View style={styles.whySection}>
-          <Txt variant="label" style={styles.whyLabel}>
-            {t('questDetail.whyItMatters')}
-          </Txt>
-          <Txt variant="body" color={colors.inkSoft}>
-            {quest.why_this_matters}
-          </Txt>
-        </View>
+        <GlassCard>
+          <CardHeader title={t('questDetail.whyItMatters')} />
+          <Txt variant="body">{quest.why_this_matters}</Txt>
+        </GlassCard>
       ) : null}
 
+      {/* Pushed to the bottom of a short page, where the thumb is. */}
       <View style={styles.actions}>
         {quest.completed ? (
-          <Txt variant="body" color={colors.accent} align="center">
+          <Txt variant="bodySemi" align="center">
             {t('questDetail.completedWellDone')}
           </Txt>
         ) : (
@@ -197,21 +161,12 @@ export function QuestDetailScreen({ navigation, route }: Props) {
               onPress={markComplete}
               loading={busy}
             />
-            <Button
-              title={t('questDetail.skipThisQuest')}
-              variant="ghost"
-              onPress={skip}
-              disabled={skipsLeft <= 0}
-              style={styles.skipButton}
-            />
-            <Txt
-              variant="caption"
-              color={colors.inkFaint}
-              align="center"
-              style={styles.skipNote}
-            >
+            {skipsLeft > 0 ? (
+              <Button title={t('questDetail.skipThisQuest')} variant="ghost" onPress={skip} />
+            ) : null}
+            <Txt variant="caption" color={colors.ink} align="center">
               {skipsLeft > 0
-                ? t('questDetail.youHaveOfSkips', { skipsLeft, DAILY_SKIP_LIMIT })
+                ? t('questDetail.skipsLeft', { count: skipsLeft })
                 : t('questDetail.noSkipsLeftToday')}
             </Txt>
           </>
@@ -222,8 +177,10 @@ export function QuestDetailScreen({ navigation, route }: Props) {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    marginTop: spacing.xl,
+  content: {
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.xl,
+    gap: layout.gap,
   },
   pillarRow: {
     flexDirection: 'row',
@@ -231,48 +188,18 @@ const styles = StyleSheet.create({
   },
   pillarLabel: {
     marginStart: spacing.sm,
-    textTransform: 'uppercase',
   },
   title: {
     marginTop: spacing.md,
   },
-  difficultyTag: {
-    alignSelf: 'flex-start',
-    borderRadius: radius.xs,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    marginTop: spacing.md,
-  },
   description: {
-    marginTop: spacing.lg,
-  },
-  metaCard: {
-    marginTop: spacing.xl,
-  },
-  metaCell: {
-    padding: spacing.lg,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  whySection: {
-    marginTop: spacing.xl,
-  },
-  whyLabel: {
-    marginBottom: spacing.sm,
-    textTransform: 'uppercase',
+    marginTop: spacing.md,
+    marginBottom: spacing.md,
   },
   actions: {
-    marginTop: spacing.xxl,
-    marginBottom: spacing.xl,
-  },
-  skipButton: {
-    marginTop: spacing.sm,
-  },
-  skipNote: {
-    marginTop: spacing.md,
+    marginTop: 'auto',
+    paddingTop: spacing.lg,
+    gap: spacing.sm,
   },
 });
 

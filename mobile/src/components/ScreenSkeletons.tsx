@@ -18,8 +18,8 @@ import Skeleton, { SkeletonCircle, SkeletonGroup } from './Skeleton';
 const DESIGN_WIDTH = 390;
 const MAX_WIDTH = 460;
 const RX = 148;
-const RY = 165;
-const ORB = 84;
+const RY = 150;
+const ORB = 72;
 const AVATAR = 172;
 const LABEL_ROOM = 26;
 const ORBIT_ANGLES = [-90, -18, 54, 126, 198];
@@ -92,7 +92,7 @@ export function TodaySkeleton() {
       <View style={styles.boards}>
         <StatRowSkeleton />
         <GlassCard>
-          <ChartSkeleton height={150} bars />
+          <ChartSkeleton height={176} bars={7} />
         </GlassCard>
       </View>
     </SkeletonGroup>

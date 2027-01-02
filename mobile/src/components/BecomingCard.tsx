@@ -7,9 +7,10 @@ import { StyleSheet, View } from 'react-native';
 import AvatarView from '../avatar/AvatarView';
 import { VALID_OPTION_IDS } from '../avatar/options';
 import { readAvatarDoc } from '../avatar/types';
-import { colors, radius, spacing, themed } from '../theme/tokens';
+import { accentInk, colors, radius, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import Card from './Card';
+import CardHeader from './CardHeader';
 import { ArrowRightGlyph } from './icons';
 import { PressableScale } from './Motion';
 import Txt from './Txt';
@@ -27,8 +28,8 @@ export function BecomingCard({ avatarConfig, onEdit }: BecomingCardProps) {
   const { t } = useTranslation();
   const doc = useMemo(() => readAvatarDoc(avatarConfig, VALID_OPTION_IDS), [avatarConfig]);
   return (
-    <Card style={styles.card}>
-      <Txt variant="label" color={colors.inkSoft}>{t('becoming.question')}</Txt>
+    <Card>
+      <CardHeader title={t('becoming.question')} />
       <View style={styles.row}>
         <PressableScale
           accessibilityRole="button"
@@ -38,7 +39,6 @@ export function BecomingCard({ avatarConfig, onEdit }: BecomingCardProps) {
         >
           <AvatarView config={doc.current} size={FIGURE} mood="neutral" mode="full-body" bare animated={false} />
           <Txt variant="bodySemi">{t('becoming.current')}</Txt>
-          <Txt variant="caption" color={colors.inkSoft}>{t('becoming.today')}</Txt>
         </PressableScale>
         <View style={styles.arrow}>
           <ArrowRightGlyph color={colors.accent} />
@@ -53,12 +53,11 @@ export function BecomingCard({ avatarConfig, onEdit }: BecomingCardProps) {
             <AvatarView config={doc.future} size={FIGURE} mood="happy" mode="full-body" bare animated={false} />
           ) : (
             <View style={styles.empty}>
-              <Txt variant="title" color={colors.accent}>+</Txt>
+              <Txt variant="title" color={accentInk()}>+</Txt>
               <Txt variant="caption" color={colors.inkSoft} style={styles.center}>{t('becoming.createFuture')}</Txt>
             </View>
           )}
           <Txt variant="bodySemi">{t('becoming.future')}</Txt>
-          <Txt variant="caption" color={colors.inkSoft}>{t('becoming.becoming')}</Txt>
         </PressableScale>
       </View>
     </Card>
@@ -67,9 +66,6 @@ export function BecomingCard({ avatarConfig, onEdit }: BecomingCardProps) {
 
 const styles = themed(() =>
   StyleSheet.create({
-    card: {
-      gap: spacing.sm,
-    },
     row: {
       flexDirection: 'row',
       alignItems: 'center',

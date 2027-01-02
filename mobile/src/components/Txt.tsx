@@ -1,21 +1,19 @@
 import React from 'react';
-import { StyleSheet, Text, TextProps, TextStyle } from 'react-native';
+import { StyleSheet, Text, TextProps, TextStyle, type StyleProp } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { arabicFontFor } from '../theme/fonts';
 import { colors, fonts, isDarkPalette, softType, themed, withAlpha } from '../theme/tokens';
+import {
+  ARABIC_LINE,
+  frenchSpaces,
+  META_ALPHA,
+  META_ALPHA_HORIZON,
+  TYPE,
+  type TxtVariant,
+} from '../theme/type';
 import { useTheme } from '../theme/useTheme';
 
-export type TxtVariant =
-  | 'display'
-  | 'title'
-  | 'headline'
-  | 'stat'
-  | 'meta'
-  | 'heading'
-  | 'body'
-  | 'bodySemi'
-  | 'label'
-  | 'caption';
+export type { TxtVariant };
 
 export interface TxtProps extends TextProps {
   variant?: TxtVariant;
@@ -24,94 +22,54 @@ export interface TxtProps extends TextProps {
   children: React.ReactNode;
 }
 
-// Titles of the 'soft' themes: sentence case with tight tracking, where the
-// others shout in condensed capitals.
-const softTitle = (fontSize: number, lineHeight: number): TextStyle => ({
-  fontFamily: fonts.bodySemi,
-  fontSize,
-  lineHeight,
-  letterSpacing: -0.6,
-  textTransform: 'none',
+function variantColor(variant: TxtVariant): string {
+  if (variant === 'caption' || variant === 'label') return colors.inkSoft;
+  if (variant !== 'meta') return colors.ink;
+  if (!isDarkPalette()) return colors.inkSoft;
+  return withAlpha(colors.ink, colors.horizon ? META_ALPHA_HORIZON : META_ALPHA);
+}
+
+const variantStyles = themed(() => {
+  const soft = softType();
+  const styles = {} as Record<TxtVariant, TextStyle>;
+  for (const variant of Object.keys(TYPE) as TxtVariant[]) {
+    const step = TYPE[variant];
+    styles[variant] = {
+      fontFamily: fonts[soft ? step.font : step.zineFont ?? step.font],
+      fontSize: step.size,
+      lineHeight: step.line,
+      letterSpacing: step.tracking,
+      textTransform: step.upper ? 'uppercase' : undefined,
+      fontVariant: step.tabular ? ['tabular-nums'] : undefined,
+      color: variantColor(variant),
+    };
+  }
+  return styles;
 });
 
-const variantStyles = themed((): Record<TxtVariant, TextStyle> => ({
-  display: {
-    fontFamily: fonts.display,
-    fontSize: 36,
-    lineHeight: 42,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-    ...(softType() ? softTitle(34, 40) : null),
-    color: colors.ink,
-  },
-  title: {
-    fontFamily: fonts.title,
-    fontSize: 30,
-    lineHeight: 36,
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
-    ...(softType() ? softTitle(28, 34) : null),
-    color: colors.ink,
-  },
-  // The insight sentence on Today and Insights.
-  headline: {
-    ...softTitle(30, 34),
-    color: colors.ink,
-  },
-  // Big light numbers; fixed-width digits so a counting number stays still.
-  stat: {
-    fontFamily: fonts.light,
-    fontSize: 44,
-    lineHeight: 50,
-    letterSpacing: -1,
-    fontVariant: ['tabular-nums'],
-    color: colors.ink,
-  },
-  // Tiny uppercase labels above numbers and charts.
-  meta: {
-    fontFamily: fonts.caption,
-    fontSize: 11,
-    lineHeight: 15,
-    letterSpacing: 0.88,
-    textTransform: 'uppercase',
-    color: isDarkPalette() ? withAlpha(colors.ink, 0.55) : colors.inkSoft,
-  },
-  // Section headings use Inter Bold: Anton is reserved for the one
-  // uppercase screen title, so each screen has a single loud voice.
-  heading: {
-    fontFamily: fonts.bold,
-    fontSize: 19,
-    lineHeight: 25,
-    letterSpacing: -0.2,
-    color: colors.ink,
-  },
-  body: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    lineHeight: 22,
-    color: colors.ink,
-  },
-  bodySemi: {
-    fontFamily: fonts.bodySemi,
-    fontSize: 15,
-    lineHeight: 22,
-    color: colors.ink,
-  },
-  label: {
-    fontFamily: softType() ? fonts.bodySemi : fonts.mono,
-    fontSize: 11,
-    lineHeight: 15,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    color: colors.inkSoft,
-  },
-  caption: {
-    fontFamily: fonts.caption,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.inkSoft,
-  },
-}));
+const ARABIC_LETTER = /[\u0600-\u06FF]/;
+
+const isPlainNumber = (children: React.ReactNode): boolean =>
+  React.Children.toArray(children).every(
+    (child) => typeof child !== 'object' && !ARABIC_LETTER.test(String(child)),
+  );
+
+/**
+ * Arabic: Cairo at the same weight, taller lines, and no letter spacing,
+ * which would break the joins between letters. Reads the final style, so a
+ * size set by the caller gets its room too.
+ */
+function arabicStyle(composed: StyleProp<TextStyle>): TextStyle {
+  const { fontFamily, fontSize = TYPE.body.size, lineHeight = 0 } = StyleSheet.flatten(composed);
+  return {
+    fontFamily: arabicFontFor(fontFamily, fontSize),
+    lineHeight: Math.max(lineHeight, Math.ceil(fontSize * ARABIC_LINE)),
+    letterSpacing: 0,
+  };
+}
+
+const frenchNode = (node: React.ReactNode): React.ReactNode =>
+  typeof node === 'string' ? frenchSpaces(node) : node;
 
 export function Txt({
   variant = 'body',
@@ -123,29 +81,30 @@ export function Txt({
 }: TxtProps) {
   useTheme();
   const { i18n } = useTranslation();
+  const step = TYPE[variant];
   const composed = [
     variantStyles[variant],
     color ? { color } : null,
     align ? { textAlign: align } : null,
     style,
   ];
-  // Arabic: swap to Cairo (same weight) and drop letter spacing, which
-  // would break the joins between Arabic letters.
-  const arabic: TextStyle | null =
-    i18n.language === 'ar'
-      ? {
-          fontFamily: arabicFontFor(
-            StyleSheet.flatten(composed).fontFamily,
-          ),
-          letterSpacing: 0,
-        }
+  // The Arabic app writes Western digits, so a big number keeps Inter Light:
+  // Cairo has no matching thin weight in the bundle.
+  const arabic =
+    i18n.language === 'ar' && !(step.tabular && isPlainNumber(children))
+      ? arabicStyle(composed)
       : null;
+  let content = children;
+  if (i18n.language === 'fr') {
+    content = Array.isArray(children) ? children.map(frenchNode) : frenchNode(children);
+  }
   return (
     <Text
       style={[...composed, arabic]}
+      maxFontSizeMultiplier={step.maxScale}
       {...rest}
     >
-      {children}
+      {content}
     </Text>
   );
 }

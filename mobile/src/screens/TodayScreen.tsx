@@ -17,17 +17,19 @@ import React, {
 } from 'react';
 import { appLocale } from '../i18n';
 import { useTranslation } from 'react-i18next';
-import { AppState, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { AppState, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { useFocusEffect, type CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { readAvatarDoc } from '../avatar/types';
 import Button from '../components/Button';
+import { CoachLine } from '../features/dashboard/CoachLine';
 import { TodayBoard, TodayHeadline } from '../features/dashboard/TodayBoard';
 import { useProgressStatus, useQuestsStatus } from '../features/dashboard/useDashboard';
 import { TodayPlan } from '../features/planning/TodayPlan';
 import { selectDailyPlan } from '../features/planning/selectors';
 import { VALID_OPTION_IDS } from '../avatar/options';
+import CardHeader from '../components/CardHeader';
 import { CardError } from '../components/CardStates';
 import EmptyState from '../components/EmptyState';
 import GlassCard from '../components/GlassCard';
@@ -36,11 +38,11 @@ import { originVector, staggerDelay } from '../lib/motion';
 import PillarOrbit, { ORBIT_ANGLES } from '../components/PillarOrbit';
 import type { PillarId } from '../components/PillarBubble';
 import QuestRow from '../components/QuestRow';
-import Screen from '../components/Screen';
+import Screen, { type ScreenScroller } from '../components/Screen';
 import { TodaySkeleton } from '../components/ScreenSkeletons';
 import Txt from '../components/Txt';
 import { useToast } from '../components/Toast';
-import { BellGlyph, ChevronGlyph, PillarGlyph } from '../components/icons';
+import { BellGlyph, CheckGlyph, ChevronGlyph } from '../components/icons';
 import type { Quest } from '../api/types';
 import XpBar from '../features/celebrations/XpBar';
 import { useUnreadCount } from '../features/notifications/api';
@@ -67,6 +69,7 @@ import {
 } from '../store/slices/questsSlice';
 import { fetchGamification } from '../store/slices/gamificationSlice';
 import {
+  accentInk,
   colors,
   PILLAR_LABELS,
   radius,
@@ -109,8 +112,10 @@ function useLoadToday(): (silent: boolean) => void {
 
 const TodayHeader = memo(function TodayHeader({
   onBellPress,
+  onCoach,
 }: {
   onBellPress: () => void;
+  onCoach: (prompt?: string) => void;
 }) {
   const { t } = useTranslation();
   useTheme();
@@ -119,10 +124,10 @@ const TodayHeader = memo(function TodayHeader({
   const streakText = streak > 0 ? t('dashboard.streakMeta', { count: streak }) : t('dashboard.noStreak');
   const unread = useUnreadCount();
   return (
-    <FadeInUp style={styles.header}>
-      <View style={styles.headerTop}>
+    <View style={styles.header}>
+      <FadeInUp style={styles.headerTop}>
         <View style={styles.headerTitle}>
-          <Txt variant="meta" numberOfLines={1}>
+          <Txt variant="meta" numberOfLines={2}>
             {progress === 'ready' ? `${dateLine()} · ${streakText}` : dateLine()}
           </Txt>
         </View>
@@ -138,11 +143,16 @@ const TodayHeader = memo(function TodayHeader({
           <BellGlyph color={colors.ink} />
           {unread > 0 ? <View style={styles.bellDot} /> : null}
         </PressableScale>
-      </View>
+      </FadeInUp>
       <TodayHeadline />
+      <FadeInUp delay={20}>
+        <CoachLine onOpen={onCoach} />
+      </FadeInUp>
       {/* XP particles fly into this bar when a quest is completed. */}
-      <XpBar />
-    </FadeInUp>
+      <FadeInUp delay={40}>
+        <XpBar />
+      </FadeInUp>
+    </View>
   );
 });
 
@@ -211,7 +221,7 @@ const AvatarMilestone = memo(function AvatarMilestone() {
   if (!completed || !quest?.completed) return null;
   return (
     <FadeInUp key={completed.at} distance={8}>
-      <Txt variant="body" align="center" color={colors.inkSoft} accessibilityLiveRegion="polite">
+      <Txt variant="body" align="center" accessibilityLiveRegion="polite" style={styles.milestone}>
         {goal?.trim() ? t('planning.goalProgress', { goal }) : t('planning.pillarProgress', {
           pillar: PILLAR_LABELS[quest.pillar],
         })}
@@ -255,6 +265,7 @@ export const TodayQuestItem = memo(function TodayQuestItem({
         onPress={onOpen}
         onComplete={onComplete}
         showPillarLabel={showPillarLabel}
+        slim
       />
     </FadeInUp>
   );
@@ -308,26 +319,14 @@ export const QuestSection = memo(function QuestSection({
   return (
     <>
       <View style={styles.questHeader}>
-        <View style={styles.questHeaderTitle}>
-          {expandedPillar ? <PillarGlyph pillar={expandedPillar} size={20} /> : null}
-          <Txt
-            variant="heading"
-            style={expandedPillar ? styles.questHeaderTextIcon : undefined}
-          >
-            {scopeLabel}
-          </Txt>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={expandedPillar !== null ? t('today.showAllPillars') : t('today.seeAllQuests')}
-          onPress={expandedPillar !== null ? onClearPillar : onSeeAll}
-          hitSlop={12}
-          style={styles.seeAll}
-        >
-          <Txt variant="bodySemi" color={colors.accent}>
-            {expandedPillar !== null ? t('today.showAll') : t('today.seeAll')}
-          </Txt>
-        </Pressable>
+        <CardHeader
+          title={scopeLabel}
+          chip={
+            list.inScopeCount > 0
+              ? t('today.countChip', { done: list.inScopeCount - list.openCount, total: list.inScopeCount })
+              : undefined
+          }
+        />
       </View>
 
       {loadFailed ? <CardError onRetry={() => load(true)} /> : null}
@@ -351,6 +350,9 @@ export const QuestSection = memo(function QuestSection({
           {list.openCount === 0 ? (
             // Peak-end: the list's last word rises in, not just appears.
             <FadeInUp distance={8}>
+              <View style={styles.allDoneMark}>
+                <CheckGlyph size={18} color={accentInk()} />
+              </View>
               <Txt variant="body" color={colors.inkSoft} align="center" style={styles.allDone}>
                 {expandedPillar === null
                   ? t('today.everythingIsDoneFor')
@@ -373,19 +375,35 @@ export const QuestSection = memo(function QuestSection({
         </>
       )}
 
-      {hiddenCount > 0 ? (
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel={t('today.seeMoreQuests', { count: hiddenCount })}
-          onPress={onSeeAll}
-          style={styles.allQuests}
-        >
-          <Txt variant="bodySemi" color={colors.accent}>
-            {t('today.more', { count: hiddenCount })}
-          </Txt>
-          <ChevronGlyph color={colors.accent} />
-        </PressableScale>
-      ) : null}
+      <View style={styles.links}>
+        {expandedPillar !== null ? (
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={t('today.showAllPillars')}
+            onPress={onClearPillar}
+            style={styles.allQuests}
+          >
+            <Txt variant="bodySemi" color={accentInk()}>
+              {t('today.showAll')}
+            </Txt>
+          </PressableScale>
+        ) : null}
+        {expandedPillar === null || hiddenCount > 0 ? (
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={
+              hiddenCount > 0 ? t('today.seeMoreQuests', { count: hiddenCount }) : t('today.seeAllQuests')
+            }
+            onPress={onSeeAll}
+            style={styles.allQuests}
+          >
+            <Txt variant="bodySemi" color={accentInk()}>
+              {hiddenCount > 0 ? t('today.more', { count: hiddenCount }) : t('today.seeAll')}
+            </Txt>
+            <ChevronGlyph color={accentInk()} />
+          </PressableScale>
+        ) : null}
+      </View>
     </>
   );
 });
@@ -539,14 +557,27 @@ export function TodayScreen({ navigation, route }: Props) {
     [navigation],
   );
   const openFutureEditor = useCallback(() => navigation.navigate('AvatarCreator', { who: 'future' }), [navigation]);
+  const openCoach = useCallback((prompt?: string) => navigation.navigate('Coach', prompt ? { prompt } : undefined), [navigation]);
   const openAllQuests = useCallback(() => navigation.navigate('Quests'), [navigation]);
   const openNotifications = useCallback(
     () => navigation.navigate('Notifications'),
     [navigation],
   );
+  const scroller = useRef<ScreenScroller>(null);
+  const questCard = useRef<View>(null);
+  const { height: windowHeight } = useWindowDimensions();
   const togglePillar = useCallback(
-    (id: PillarId) => setExpandedPillar((cur) => (cur === id ? null : id)),
-    [],
+    (id: PillarId) => {
+      setExpandedPillar((cur) => (cur === id ? null : id));
+      if (expandedPillar === id) return;
+      // Its quests are in the card further down: bring that card into view,
+      // with the pillar still on screen above it.
+      questCard.current?.measureInWindow((_x, y) => {
+        const over = y - windowHeight * 0.55;
+        if (over > 0) scroller.current?.scrollBy(over);
+      });
+    },
+    [expandedPillar, windowHeight],
   );
   const clearPillar = useCallback(() => setExpandedPillar(null), []);
   // The avatar flies from the orbit into the Profile header (Hero).
@@ -560,6 +591,7 @@ export function TodayScreen({ navigation, route }: Props) {
     <Screen
       testID="today-scroll"
       scroll
+      scroller={scroller}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -574,24 +606,27 @@ export function TodayScreen({ navigation, route }: Props) {
         <TodaySkeleton />
       ) : (
         <>
-          <TodayHeader key={`header-${day}`} onBellPress={openNotifications} />
+          <TodayHeader key={`header-${day}`} onBellPress={openNotifications} onCoach={openCoach} />
           <TodayOrbit
             expandedPillar={expandedPillar}
             onPillarPress={togglePillar}
             onAvatarPress={openProfile}
             onCreateFuture={openFutureEditor}
           />
-          <GlassCard style={styles.questCard}>
-            <GuidedQuestSection
-              expandedPillar={expandedPillar}
-              onClearPillar={clearPillar}
-              onSeeAll={openAllQuests}
-              onOpen={openQuest}
-              onComplete={handleComplete}
-            />
-          </GlassCard>
-          <TodayPlan onOpen={openQuest} />
-          <TodayBoard key={`board-${day}`} onFreeze={confirmFreeze} onRetry={onRefresh} />
+          <TodayBoard key={`board-${day}`} onFreeze={confirmFreeze} onRetry={onRefresh}>
+            <View ref={questCard} collapsable={false}>
+              <GlassCard style={styles.questCard}>
+                <GuidedQuestSection
+                  expandedPillar={expandedPillar}
+                  onClearPillar={clearPillar}
+                  onSeeAll={openAllQuests}
+                  onOpen={openQuest}
+                  onComplete={handleComplete}
+                />
+              </GlassCard>
+            </View>
+            <TodayPlan onOpen={openQuest} />
+          </TodayBoard>
           <QuestsError />
           <Txt
             variant="caption"
@@ -645,48 +680,45 @@ const styles = themed(() =>
   },
   // The orbit is wider than the padded column; let it use the full width.
   orbitWrap: {
-    marginTop: spacing.xl,
+    marginTop: spacing.lg,
     marginHorizontal: -layout.screen,
     alignItems: 'center',
   },
   questCard: {
-    marginTop: spacing.xl,
-    marginBottom: layout.gap,
-    paddingHorizontal: spacing.md,
     paddingBottom: spacing.xs,
   },
   questHeader: {
+    marginBottom: -spacing.sm,
+  },
+  allDoneMark: {
+    alignSelf: 'center',
+    width: 40,
+    height: 40,
     marginBottom: spacing.sm,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    borderRadius: 20,
     alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: withAlpha(colors.accent, 0.16),
   },
-  questHeaderTitle: {
+  links: {
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
   },
-  questHeaderTextIcon: {
-    marginStart: spacing.sm,
+  // Straight on the sky, where only the full ink color is readable.
+  milestone: {
+    marginTop: spacing.sm,
+    paddingHorizontal: layout.screen,
   },
   allDone: {
     marginBottom: spacing.md,
-  },
-  // Fitts: the text link gets a full 44 px target.
-  seeAll: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingStart: spacing.sm,
   },
   allQuests: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    alignSelf: 'center',
     minHeight: 44,
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.xl,
-    borderRadius: radius.pill,
-    backgroundColor: withAlpha(colors.accent, 0.1),
+    paddingHorizontal: spacing.lg,
   },
   error: {
     marginTop: spacing.md,

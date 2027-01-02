@@ -2,17 +2,20 @@
 // emoji cheers that pop up on everyone's screen, invite and leave.
 
 import React, { useCallback, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import Screen from '../components/Screen';
-import Skeleton from '../components/Skeleton';
+import Skeleton, { SkeletonGroup } from '../components/Skeleton';
+import StateCard from '../components/StateCard';
 import Txt from '../components/Txt';
 import { useToast } from '../components/Toast';
 import { CheckGlyph, PillarGlyph } from '../components/icons';
 import {
   awardNoteText,
+  isPartyNotFound,
   memberName,
   PARTY_CHEERS,
   partyErrorText,
@@ -44,10 +47,12 @@ import { useTheme } from '../theme/useTheme';
 type Props = NativeStackScreenProps<AppStackParamList, 'PartyQuest'>;
 
 function MemberRow({ member, isMe }: { member: PartyMember; isMe: boolean }) {
+  const { t } = useTranslation();
   const done = member.status === 'done';
+  const name = isMe ? t('party.nameYou', { name: memberName(member) }) : memberName(member);
   const note = awardNoteText(member.award_note);
   return (
-    <View style={styles.member} accessible accessibilityLabel={`${memberName(member)}${isMe ? ' (you)' : ''}: ${done ? 'done' : 'not done yet'}`}>
+    <View style={styles.member} accessible accessibilityLabel={t(done ? 'party.memberDone' : 'party.memberNotDone', { name })}>
       <View
         style={[
           styles.check,
@@ -58,13 +63,12 @@ function MemberRow({ member, isMe }: { member: PartyMember; isMe: boolean }) {
       </View>
       <View style={styles.memberBody}>
         <Txt variant="bodySemi" numberOfLines={1}>
-          {memberName(member)}
-          {isMe ? ' (you)' : ''}
-          {member.is_creator ? ' · host' : ''}
+          {member.is_creator ? t('party.nameHost', { name }) : name}
         </Txt>
         {member.xp_awarded !== null ? (
           <Txt variant="caption" color={colors.inkSoft}>
-            +{member.xp_awarded} XP{note ? ` · ${note}` : ''}
+            {t('common.xpPlus', { count: member.xp_awarded })}
+            {note ? ` · ${note}` : ''}
           </Txt>
         ) : null}
       </View>
@@ -73,6 +77,7 @@ function MemberRow({ member, isMe }: { member: PartyMember; isMe: boolean }) {
 }
 
 export function PartyQuestScreen({ navigation, route }: Props) {
+  const { t } = useTranslation();
   useTheme();
   const toast = useToast();
   const partyId = route.params.id;
@@ -90,37 +95,53 @@ export function PartyQuestScreen({ navigation, route }: Props) {
   );
   const onCompleted = useCallback(() => {
     refreshAfterPayout();
-    toast.showToast({ message: 'Party complete! Everyone got the XP.' });
-  }, [refreshAfterPayout, toast]);
+    toast.showToast({ message: t('party.completeAll') });
+  }, [refreshAfterPayout, t, toast]);
 
   const channel = usePartyChannel({ partyId, myId, memberIds, onCompleted });
 
   useEffect(() => {
-    if (state) navigation.setOptions({ title: PILLAR_LABELS[state.pillar] + ' party' });
-  }, [navigation, state]);
+    if (state) navigation.setOptions({ title: t('party.pillarParty', { pillar: PILLAR_LABELS[state.pillar] }) });
+  }, [navigation, state, t]);
 
   const nameOf = useCallback(
     (userId: string) => {
-      if (userId === myId) return 'You';
+      if (userId === myId) return t('friends.you');
       const m = state?.members.find((x) => x.user_id === userId);
-      return m ? memberName(m) : 'Friend';
+      return m ? memberName(m) : t('party.friend');
     },
-    [myId, state?.members],
+    [myId, state?.members, t],
   );
 
   if (party.isLoading) {
     return (
       <Screen>
-        <Skeleton height={140} />
-        <Skeleton height={200} style={styles.gap} />
+        <SkeletonGroup style={styles.gap}>
+          <Skeleton height={170} borderRadius={radius.card} />
+          <Skeleton height={200} borderRadius={radius.card} style={styles.gap} />
+        </SkeletonGroup>
       </Screen>
     );
   }
   if (!state) {
     return (
       <Screen>
-        <Txt variant="heading">This party is not available.</Txt>
-        <Button title="Back" variant="secondary" onPress={() => navigation.goBack()} style={styles.gap} />
+        <View style={styles.gap}>
+          {isPartyNotFound(party.error) ? (
+            <StateCard
+              title={t('party.notAvailable')}
+              action={t('common.back')}
+              onAction={() => navigation.goBack()}
+            />
+          ) : (
+            <StateCard
+              title={t('party.couldNotLoadParty')}
+              body={t('friends.checkYourConnectionAnd')}
+              action={t('common.retry')}
+              onAction={() => void party.refetch()}
+            />
+          )}
+        </View>
       </Screen>
     );
   }
@@ -136,7 +157,7 @@ export function PartyQuestScreen({ navigation, route }: Props) {
       const next = await complete.mutateAsync(state.id);
       if (next.status === 'completed') {
         const mine = next.members.find((m) => m.user_id === myId)?.xp_awarded ?? 0;
-        toast.showToast({ message: `Party complete! +${mine} XP for you and everyone else.` });
+        toast.showToast({ message: t('party.completeMine', { xp: mine }) });
       }
     } catch (e) {
       toast.showToast({ message: partyErrorText(e) });
@@ -169,7 +190,7 @@ export function PartyQuestScreen({ navigation, route }: Props) {
   return (
     <View style={styles.fill}>
       <Screen scroll>
-        <Card>
+        <Card style={styles.gap}>
           <View style={styles.head}>
             <View style={[styles.glyph, { backgroundColor: withAlpha(pillarColor, 0.16) }]}>
               <PillarGlyph pillar={state.pillar} size={26} />
@@ -177,7 +198,7 @@ export function PartyQuestScreen({ navigation, route }: Props) {
             <View style={styles.headBody}>
               <Txt variant="heading">{state.description}</Txt>
               <Txt variant="caption" color={colors.inkSoft}>
-                {PILLAR_LABELS[state.pillar]} · {state.xp_reward} XP each
+                {PILLAR_LABELS[state.pillar]} · {t('party.xpEach', { count: state.xp_reward })}
               </Txt>
             </View>
           </View>
@@ -192,19 +213,19 @@ export function PartyQuestScreen({ navigation, route }: Props) {
           <Txt variant="body" color={colors.inkSoft} style={styles.gapSm}>
             {waitingText(state, myId)}
           </Txt>
-          <Txt variant="caption" color={colors.inkFaint} style={styles.gapSm}>
+          <Txt variant="caption" color={colors.inkSoft} style={styles.gapSm}>
             {channel.status === 'live'
-              ? 'Live'
+              ? t('party.live')
               : channel.status === 'connecting'
-                ? 'Connecting…'
-                : 'Not live right now. Reopen to reconnect.'}
+                ? t('party.connecting')
+                : t('party.notLive')}
           </Txt>
         </Card>
 
         {open && me ? (
           me.status === 'done' ? (
             <Button
-              title="Not done yet? Undo my part"
+              title={t('party.undoMyPart')}
               variant="ghost"
               onPress={undoPart}
               loading={undo.isPending}
@@ -212,7 +233,7 @@ export function PartyQuestScreen({ navigation, route }: Props) {
             />
           ) : (
             <Button
-              title="I did my part"
+              title={t('party.didMyPart')}
               onPress={doPart}
               loading={complete.isPending}
               style={styles.gap}
@@ -220,8 +241,8 @@ export function PartyQuestScreen({ navigation, route }: Props) {
           )
         ) : null}
 
-        <Txt variant="label" style={styles.section}>
-          Send a cheer
+        <Txt variant="label" color={colors.ink} style={styles.section}>
+          {t('party.sendCheer')}
         </Txt>
         <View style={styles.cheers}>
           {PARTY_CHEERS.map((emoji) => (
@@ -229,7 +250,7 @@ export function PartyQuestScreen({ navigation, route }: Props) {
               key={emoji}
               onPress={() => channel.sendCheer(emoji)}
               accessibilityRole="button"
-              accessibilityLabel={`Send ${emoji === '🔥' ? 'fire' : 'flexed biceps'} cheer to the party`}
+              accessibilityLabel={t(emoji === '🔥' ? 'party.sendFire' : 'party.sendStrength')}
               style={({ pressed }) => [styles.cheerButton, pressed && styles.pressed]}
             >
               <Text style={styles.cheerEmoji}>{emoji}</Text>
@@ -237,8 +258,8 @@ export function PartyQuestScreen({ navigation, route }: Props) {
           ))}
         </View>
 
-        <Txt variant="label" style={styles.section}>
-          Members · {total}/{state.max_participants}
+        <Txt variant="label" color={colors.ink} style={styles.section}>
+          {t('party.members')} · {total}/{state.max_participants}
         </Txt>
         <Card padded={false}>
           {state.members.map((m) => (
@@ -249,10 +270,10 @@ export function PartyQuestScreen({ navigation, route }: Props) {
         {open ? (
           <View style={styles.actions}>
             {total < state.max_participants ? (
-              <Button title="Invite friends" variant="secondary" onPress={invite} />
+              <Button title={t('friends.inviteFriends')} variant="secondary" onPress={invite} />
             ) : null}
             <Button
-              title={isHost ? 'Cancel party' : 'Leave party'}
+              title={t(isHost ? 'party.cancelParty' : 'party.leaveParty')}
               variant="ghost"
               onPress={leaveParty}
               loading={leave.isPending}

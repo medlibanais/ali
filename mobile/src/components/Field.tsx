@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { colors, fonts, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import { EyeGlyph, EyeOffGlyph } from './icons';
+import { useInputText } from './useInputText';
 import Txt from './Txt';
 
 export interface FieldProps extends Omit<TextInputProps, 'style'> {
@@ -23,6 +24,7 @@ export function Field({
 }: FieldProps) {
   useTheme();
   const { t } = useTranslation();
+  const inputText = useInputText();
   const [focused, setFocused] = useState(false);
   // Password fields get a show/hide toggle; the text starts hidden.
   const isPassword = secureTextEntry === true;
@@ -37,6 +39,7 @@ export function Field({
         <TextInput
           style={[
             styles.input,
+            inputText,
             isPassword && styles.inputWithToggle,
             focused && styles.inputFocused,
             error ? styles.inputError : null,

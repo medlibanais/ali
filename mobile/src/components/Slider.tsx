@@ -5,7 +5,8 @@
 //
 // Rubber banding: dragging past either end pulls the thumb a little
 // further with growing resistance and stretches it along the track
-// (squash and stretch); letting go springs it back with a small wobble.
+// (squash and stretch); letting go springs it back with a small wobble. With
+// reduced motion the thumb stops at the end.
 
 import React, { useMemo, useRef, useState } from 'react';
 import {
@@ -128,6 +129,10 @@ export function Slider({ label, value, min = -1, max = 1, step = 0.05, low, high
   );
 
   function springBack() {
+    if (reduceRef.current) {
+      overshoot.setValue(0);
+      return;
+    }
     Animated.spring(overshoot, {
       toValue: 0,
       speed: 24,

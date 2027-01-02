@@ -21,7 +21,7 @@ import type {
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { onboardingCompletedLocally } from '../store/slices/authSlice';
 import { fetchProfile } from '../store/slices/userSlice';
-import { borderWidth, colors, spacing, themed } from '../theme/tokens';
+import { accentInk, borderWidth, colors, spacing, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import { showAlert } from '../lib/alert';
 
@@ -148,7 +148,7 @@ export function AiAvatarScreen({ navigation, route }: Props) {
           </View>
         )}
         {busy ? (
-          <Txt variant="bodySemi" color={colors.accent} style={styles.progress}>
+          <Txt variant="bodySemi" color={accentInk()} style={styles.progress}>
             {phase === 'preparing' ? t('aiAvatar.preparingYourPhoto') : progressLine}
           </Txt>
         ) : null}

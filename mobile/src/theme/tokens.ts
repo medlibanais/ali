@@ -5,6 +5,7 @@
 // as components re-render.
 
 import i18n from '../i18n';
+export { TYPE, type TxtVariant, type TypeStep } from './type';
 import { DEFAULT_THEME_ID, HEAT_COLORS, THEMES, type GlassColors, type ThemeColors } from './themes';
 
 let activeColors: ThemeColors = THEMES[DEFAULT_THEME_ID].colors;
@@ -132,12 +133,9 @@ export const borderWidth = {
   hairline: 1,
 } as const;
 
-// Neon zine type: Anton (heavy condensed display face) for screen titles
-// only, Inter for section headings and running text, JetBrains Mono for
-// small uppercase labels.
+// Inter for everything that is read, JetBrains Mono for the small uppercase
+// labels of the 'zine' themes. Sizes live in type.ts.
 export const fonts = {
-  display: 'Anton_400Regular',
-  title: 'Anton_400Regular',
   light: 'Inter_300Light',
   body: 'Inter_400Regular',
   bodySemi: 'Inter_600SemiBold',
@@ -163,28 +161,46 @@ export function pillarInk(pillar: Pillar): string {
   return activeColors.pillarInk?.[pillar] ?? activeColors.pillar[pillar];
 }
 
-/** The four heat steps for the active background, cool to hot. */
+const heatSteps = () => (isDarkPalette() ? HEAT_COLORS.dark : HEAT_COLORS.light);
+
+/** The heat colors for the active background, cool to hot. */
 export function heatScale(): readonly string[] {
-  return isDarkPalette() ? HEAT_COLORS.dark : HEAT_COLORS.light;
+  return heatSteps().map(([, color]) => color);
 }
 
-/** Heat color for a 0-100 value, blended between the four steps. */
+/** Heat color for a 0-100 value, blended between its two steps. */
 export function heatColor(value: number): string {
-  const steps = heatScale();
-  const at = (Math.max(0, Math.min(100, value)) / 100) * (steps.length - 1);
-  const i = Math.min(steps.length - 2, Math.floor(at));
-  return mix(steps[i], steps[i + 1], at - i);
+  const steps = heatSteps();
+  const v = Math.max(0, Math.min(100, value));
+  const i = Math.max(1, steps.findIndex(([at]) => v <= at));
+  const [[from, a], [to, b]] = [steps[i - 1], steps[i]];
+  return mix(a, b, (v - from) / (to - from));
 }
 
-/** The frosted panel of the active theme (full CSS colors, rgba allowed). */
-export function glassColors(): GlassColors {
-  if (activeColors.glass) return activeColors.glass;
+/** The glass of the active theme (full CSS colors, rgba allowed), every part
+ *  filled in, so components never need their own fallback. */
+export function glassColors(): Required<GlassColors> {
+  const own = activeColors.glass;
   const dark = isDarkPalette();
+  const fill = own?.fill ?? withAlpha(activeColors.card, dark ? 0.72 : 0.86);
   return {
-    fill: withAlpha(activeColors.card, dark ? 0.72 : 0.86),
-    border: dark ? activeColors.outline ?? activeColors.line : 'transparent',
-    sheen: withAlpha(dark ? activeColors.ink : activeColors.card, dark ? 0.07 : 0.5),
+    fill,
+    border: own?.border ?? (dark ? activeColors.outline ?? activeColors.line : 'transparent'),
+    sheen: own?.sheen ?? withAlpha(dark ? activeColors.ink : activeColors.card, dark ? 0.07 : 0.5),
+    hero: own?.hero ?? fill,
+    pressed: own?.pressed ?? withAlpha(activeColors.paperAlt, 0.9),
+    tooltip: own?.tooltip ?? activeColors.card,
   };
+}
+
+/** Accent color for text and thin icons. */
+export function accentInk(): string {
+  return activeColors.accentText ?? activeColors.accent;
+}
+
+/** Gold for text: plain gold disappears on a light background. */
+export function goldInk(): string {
+  return activeColors.goldText ?? activeColors.gold;
 }
 
 /** True when titles use sentence-case Inter instead of condensed capitals. */
@@ -248,6 +264,8 @@ export function softSurface(level: 1 | 2 | 3 = 1) {
     borderWidth: isDarkPalette() ? borderWidth.hairline : 0,
     borderColor: isDarkPalette() ? glassColors().border : activeColors.line,
     ...softShadow(level),
+    // Android draws elevation as a grey box behind a see-through fill.
+    ...(isDarkPalette() ? { elevation: 0 } : null),
   };
 }
 

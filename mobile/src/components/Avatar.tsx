@@ -2,7 +2,7 @@ import React from 'react';
 import i18n from '../i18n';
 import { Image, StyleSheet, View } from 'react-native';
 import Txt from './Txt';
-import { borderWidth, colors, themed } from '../theme/tokens';
+import { accentInk, borderWidth, colors, themed } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 export interface AvatarProps {
@@ -44,7 +44,7 @@ export function Avatar({ uri, size = 120, ringColor = colors.line, name }: Avata
         <View style={[styles.placeholder, image]}>
           <Txt
             variant="display"
-            color={colors.accent}
+            color={accentInk()}
             style={{ fontSize: size * 0.38, lineHeight: size * 0.42 }}
           >
             {initial}

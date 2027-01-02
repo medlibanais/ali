@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Animated, Easing, Platform, StyleSheet, View, ViewStyle } from 'react-native';
-import { colors, radius, softShadow, spacing, themed, withAlpha } from '../theme/tokens';
+import { useReducedMotion } from 'react-native-reanimated';
+import { accentInk, colors, radius, softShadow, spacing, themed, withAlpha } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import { playHaptic } from '../lib/haptics';
 import type { IconProps } from './icons';
@@ -15,12 +16,15 @@ export interface ButtonProps {
   title: string;
   onPress: () => void;
   variant?: ButtonVariant;
+  /** 44 high instead of 52, for the second choices inside a card. */
+  compact?: boolean;
   disabled?: boolean;
   loading?: boolean;
   style?: ViewStyle;
   /**
    * Trailing icon. While the button is hovered (web) or pressed it loops a
-   * slide-through animation: out to the right, back in from the left.
+   * slide-through animation: out to the right, back in from the left. With
+   * reduced motion it holds still.
    */
   icon?: (props: IconProps) => React.ReactElement;
   /** Label shown while hovered or pressed: a small "you're winning" beat. */
@@ -35,6 +39,7 @@ export function Button({
   title,
   onPress,
   variant = 'primary',
+  compact = false,
   disabled = false,
   loading = false,
   style,
@@ -48,12 +53,13 @@ export function Button({
   const [engaged, setEngaged] = useState(false);
   const loop = useRef(new Animated.Value(0)).current;
   const swap = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useReducedMotion();
 
   const textColor =
     variant === 'primary'
       ? colors.onAccent
       : variant === 'secondary'
-        ? colors.accent
+        ? accentInk()
         : colors.inkSoft;
 
   useEffect(() => {
@@ -64,7 +70,7 @@ export function Button({
       easing: Easing.out(Easing.cubic),
       useNativeDriver: useNative,
     }).start();
-    if (!active || !Icon) {
+    if (!active || !Icon || reduceMotion) {
       loop.stopAnimation();
       loop.setValue(0);
       return undefined;
@@ -82,7 +88,7 @@ export function Button({
     );
     anim.start();
     return () => anim.stop();
-  }, [engaged, isDisabled, Icon, loop, swap]);
+  }, [engaged, isDisabled, Icon, loop, swap, reduceMotion]);
 
   const engage = () => setEngaged(true);
   const release = () => setEngaged(false);
@@ -100,13 +106,15 @@ export function Button({
       { scale: loop.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.7, 1] }) },
     ],
   };
+  // Reduced motion: the two labels only cross-fade.
+  const lift = reduceMotion ? 0 : 8;
   const restStyle = {
     opacity: swap.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
-    transform: [{ translateY: swap.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) }],
+    transform: [{ translateY: swap.interpolate({ inputRange: [0, 1], outputRange: [0, -lift] }) }],
   };
   const winStyle = {
     opacity: swap,
-    transform: [{ translateY: swap.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
+    transform: [{ translateY: swap.interpolate({ inputRange: [0, 1], outputRange: [lift, 0] }) }],
   };
 
   return (
@@ -130,6 +138,7 @@ export function Button({
       disabled={isDisabled}
       style={[
         styles.base,
+        compact && styles.compact,
         variant === 'primary' && styles.primary,
         variant === 'secondary' && styles.secondary,
         variant === 'ghost' && styles.ghost,
@@ -139,7 +148,7 @@ export function Button({
     >
       {loading ? (
         <LoadingDots
-          color={variant === 'primary' ? colors.onAccent : colors.accent}
+          color={variant === 'primary' ? colors.onAccent : accentInk()}
           accessibilityLabel={t('common.loading2', { title })}
         />
       ) : (
@@ -189,6 +198,7 @@ const styles = themed(() =>
       justifyContent: 'center',
       paddingHorizontal: spacing.lg,
     },
+    compact: { minHeight: 44, paddingHorizontal: spacing.md },
     primary: {
       backgroundColor: colors.accent,
       ...softShadow(2),

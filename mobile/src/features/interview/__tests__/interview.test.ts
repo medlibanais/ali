@@ -1,6 +1,6 @@
 import {
   canContinue, cleanUsername, clearAllInterviews, clearInterview, INITIAL_DRAFT, loadInterview, resetAnswer, restore, saveInterview,
-  stepsFor, toPayload, type Draft,
+  shapingAnswers, stepsFor, toPayload, withOwnWords, type Draft,
 } from '../interview';
 
 const mockStore = new Map<string, string>();
@@ -40,6 +40,42 @@ describe('questions', () => {
   });
 });
 
+describe('ready-made answers', () => {
+  it('offers only numbers the buttons can reach too, the starting value among them', () => {
+    const blank = draft();
+    for (const s of stepsFor(blank)) {
+      if (s.kind !== 'number') continue;
+      expect(s.quick).toContain(blank[s.field]);
+      for (const value of s.quick) {
+        expect(value).toBeGreaterThanOrEqual(s.min);
+        expect(value).toBeLessThanOrEqual(s.max);
+        expect(Number.isInteger((value - s.min) / s.step)).toBe(true);
+      }
+    }
+  });
+  it('adds own words to the chosen options, each once', () => {
+    expect(withOwnWords(['reading'], ' chess, Reading,, hiking \u060C Chess')).toEqual(['reading', 'chess', 'hiking']);
+    expect(withOwnWords([], ' , ')).toEqual([]);
+  });
+  it('clears own words on skip', () => {
+    expect(resetAnswer(step('hobbies'), draft({ hobbies: ['art'], otherHobbies: 'chess' }))).toMatchObject({ hobbies: [], otherHobbies: '' });
+  });
+});
+
+describe('the reveal', () => {
+  const shown = (over: Partial<Draft> = {}) => shapingAnswers(draft(over)).map((a) => a.id);
+  it('shows nothing for starting values', () => expect(shown()).toEqual([]));
+  it('shows what was said, the focus pillar first, three at most', () => {
+    const said = { skill: 'Piano', careerGoal: 'CTO', otherHobbies: 'chess', callFrequency: 'monthly' as const };
+    expect(shown(said)).toEqual(['skill', 'career', 'hobbies']);
+    expect(shown({ ...said, focus: 'family' })).toEqual(['calls', 'skill', 'career']);
+  });
+  it('ignores a text of spaces', () => expect(shown({ skill: '  ' })).toEqual([]));
+  it('never shows religion, prayer or practice', () => {
+    expect(shown({ focus: 'spirituality', religion: 'Muslim', prayerFrequency: 'daily', spiritualPractice: 'reading' })).toEqual([]);
+  });
+});
+
 describe('deep work', () => {
   it('moves in steps of five hours', () => {
     expect(step('deepWork')).toMatchObject({ min: 0, max: 50, step: 5 });
@@ -62,6 +98,10 @@ describe('toPayload', () => {
     const out = toPayload(draft({ focus: 'work', firstName: ' Sam ', careerGoal: ' CTO ' }), 'Africa/Tunis');
     expect(out).toMatchObject({ first_name: 'Sam', username: 'sam_1', timezone: 'Africa/Tunis' });
     expect(out.goals).toMatchObject({ focus_pillar: 'work', career_goal: 'CTO', religion: null, prayer_frequency: null });
+  });
+  it('saves own words with the chosen ones', () => {
+    const out = toPayload(draft({ hobbies: ['art'], otherHobbies: 'chess, hiking', otherTraits: 'curious' }), 'UTC');
+    expect(out.goals).toMatchObject({ hobbies: ['art', 'chess', 'hiking'], dream_personality: ['curious'] });
   });
   it('sets prayer from the religion, never from an older answer', () => {
     expect(toPayload(draft({ religion: 'Muslim', prayerFrequency: 'once' }), 'UTC').goals.prayer_frequency).toBe('5_daily');
@@ -98,6 +138,11 @@ describe('saved draft', () => {
     const out = restore({ step: 'skill', skipped: 'x', draft: { ...draft(), workoutsPerWeek: 99, hobbies: ['reading', 'x'], focus: 'money', skill: 'Go' } });
     expect(out?.draft).toMatchObject({ workoutsPerWeek: 3, hobbies: [], focus: null, skill: 'Go' });
     expect(out?.skipped).toEqual([]);
+  });
+  it('brings own words back, shortened, and does without them in an older draft', () => {
+    const { otherTraits: _gone, ...older } = draft({ otherHobbies: 'x'.repeat(200) });
+    const out = restore({ step: 'skill', draft: older });
+    expect(out?.draft).toMatchObject({ otherHobbies: 'x'.repeat(120), otherTraits: '' });
   });
   it('ignores junk and unknown steps', () => {
     expect(restore('junk')).toBeNull();

@@ -1,30 +1,36 @@
 // Motion: small, shared animation helpers that keep the app feeling fluid.
-// - FadeInUp: content eases into place when it mounts (slow in, slow out,
-//   under 300 ms). `fromX` lets it enter from the side of whatever was
-//   tapped (origin awareness); `delay` staggers a list.
-// - PressableScale: a Pressable that sinks when pressed (anticipation) and
-//   springs back with a small overshoot (follow-through). The spring starts
-//   from wherever the scale is, so it can be interrupted at any moment, and
-//   sliding the finger off cancels the press.
-// Both stay still when the phone asks for reduced motion.
-// The native driver is not available on web, so it is only used natively.
-// Timings live in lib/motion.ts.
+// - FadeInUp: content eases into place when it mounts. `fromX` lets it enter
+//   from the side of whatever was tapped (origin awareness); `delay` staggers
+//   a list; `revealKey` makes later visits shorter. With reduced motion it
+//   only fades.
+// - PressableScale: a Pressable that sinks when pressed and comes back
+//   without a bounce. The spring starts from wherever the scale is, so it can
+//   be interrupted at any moment, and sliding the finger off cancels the
+//   press. With reduced motion it stays still.
+// Both run on the UI thread (Reanimated). useFloat is still React Native's
+// Animated, because its callers put the value in an Animated.View from there.
+// Timings live in lib/motionRecipes.ts.
 
 import React, { useEffect, useMemo, useRef } from 'react';
 import {
-  Animated,
-  Easing,
+  Animated as RNAnimated,
+  Easing as RNEasing,
   Platform,
   Pressable,
   PressableProps,
   StyleProp,
   ViewStyle,
 } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
-import { DURATION, EASE_STANDARD } from '../lib/motion';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+import { cardRise, PRESS_SPRING } from '../lib/motionRecipes';
+import { useReveal } from '../lib/useReveal';
 
-const easeStandard = Easing.bezier(...EASE_STANDARD);
-
+/** React Native's own Animated has no native driver on web. */
 export const useNative = Platform.OS !== 'web';
 
 export interface FadeInUpProps {
@@ -35,61 +41,34 @@ export interface FadeInUpProps {
   distance?: number;
   /** Starting offset sideways, in px: enter from the side that was tapped. */
   fromX?: number;
+  /**
+   * Name of this entrance, e.g. 'insights.line'. The first mount in a session
+   * plays in full, later ones are short and start at once.
+   */
+  revealKey?: string;
   style?: StyleProp<ViewStyle>;
 }
 
 export function FadeInUp({
   children,
   delay = 0,
-  distance = 12,
+  distance = cardRise.first.rise,
   fromX = 0,
+  revealKey,
   style,
 }: FadeInUpProps) {
-  const reduceMotion = useReducedMotion();
-  const progress = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
-
-  useEffect(() => {
-    if (reduceMotion) {
-      progress.setValue(1);
-      return undefined;
-    }
-    const anim = Animated.timing(progress, {
-      toValue: 1,
-      duration: DURATION.max - 20,
-      delay,
-      easing: easeStandard,
-      useNativeDriver: useNative,
-    });
-    anim.start();
-    return () => anim.stop();
-  }, [progress, delay, reduceMotion]);
-
-  return (
-    <Animated.View
-      style={[
-        style,
-        {
-          opacity: progress,
-          transform: [
-            {
-              translateX: progress.interpolate({
-                inputRange: [0, 1],
-                outputRange: [fromX, 0],
-              }),
-            },
-            {
-              translateY: progress.interpolate({
-                inputRange: [0, 1],
-                outputRange: [distance, 0],
-              }),
-            },
-          ],
-        },
-      ]}
-    >
-      {children}
-    </Animated.View>
-  );
+  // The card is there before its data, so it must not use up the first visit
+  // of a chart inside it that has the same name.
+  const { form, progress } = useReveal(revealKey ? `card:${revealKey}` : null, cardRise, { delay });
+  // Shorter on a repeat visit, 0 with reduced motion.
+  const travel = form.rise / cardRise.first.rise;
+  const dx = fromX * travel;
+  const dy = distance * travel;
+  const animated = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateX: (1 - progress.value) * dx }, { translateY: (1 - progress.value) * dy }],
+  }));
+  return <Animated.View style={[style, animated]}>{children}</Animated.View>;
 }
 
 export interface PressableScaleProps extends Omit<PressableProps, 'style'> {
@@ -110,18 +89,12 @@ export function PressableScale({
   children,
   ...rest
 }: PressableScaleProps) {
-  const scale = useRef(new Animated.Value(1)).current;
+  const scale = useSharedValue(1);
   const reduceMotion = useReducedMotion();
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   const to = (value: number) => {
-    if (reduceMotion) return;
-    // Sink fast with no wobble; release with a little bounce.
-    Animated.spring(scale, {
-      toValue: value,
-      speed: 40,
-      bounciness: value === 1 ? 8 : 0,
-      useNativeDriver: useNative,
-    }).start();
+    if (!reduceMotion) scale.value = withSpring(value, PRESS_SPRING);
   };
 
   return (
@@ -138,12 +111,7 @@ export function PressableScale({
       }}
     >
       {(state) => (
-        <Animated.View
-          style={[
-            typeof style === 'function' ? style(state) : style,
-            { transform: [{ scale }] },
-          ]}
-        >
+        <Animated.View style={[typeof style === 'function' ? style(state) : style, animated]}>
           {children}
         </Animated.View>
       )}
@@ -153,7 +121,7 @@ export function PressableScale({
 
 /** A slow, endless up-and-down drift. Returns a translateY value. */
 export function useFloat(amplitude = 4, duration = 2600, delay = 0) {
-  const t = useRef(new Animated.Value(0)).current;
+  const t = useRef(new RNAnimated.Value(0)).current;
   // Less motion asked for: hold still (an endless loop draws every frame).
   const reduceMotion = useReducedMotion();
   useEffect(() => {
@@ -161,23 +129,23 @@ export function useFloat(amplitude = 4, duration = 2600, delay = 0) {
       t.setValue(0);
       return undefined;
     }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(t, {
+    const loop = RNAnimated.loop(
+      RNAnimated.sequence([
+        RNAnimated.timing(t, {
           toValue: 1,
           duration: duration / 2,
-          easing: Easing.inOut(Easing.sin),
+          easing: RNEasing.inOut(RNEasing.sin),
           useNativeDriver: useNative,
         }),
-        Animated.timing(t, {
+        RNAnimated.timing(t, {
           toValue: 0,
           duration: duration / 2,
-          easing: Easing.inOut(Easing.sin),
+          easing: RNEasing.inOut(RNEasing.sin),
           useNativeDriver: useNative,
         }),
       ]),
     );
-    const run = Animated.sequence([Animated.delay(delay), loop]);
+    const run = RNAnimated.sequence([RNAnimated.delay(delay), loop]);
     run.start();
     return () => run.stop();
   }, [t, duration, delay, reduceMotion]);

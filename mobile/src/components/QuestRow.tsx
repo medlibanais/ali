@@ -18,6 +18,8 @@ import Animated, {
 import { useTranslation } from 'react-i18next';
 import type { Quest } from '../api/types';
 import {
+  accentInk,
+  borderWidth,
   blockTiles,
   colors,
   PILLAR_LABELS,
@@ -43,17 +45,8 @@ export interface QuestRowProps {
   /** When set, the checkbox completes the quest in place. */
   onComplete?: (quest: Quest) => void;
   showPillarLabel?: boolean;
-}
-
-/** Pops its child in a little too big, then settles. Plays once on mount. */
-function PopIn({ play, children }: { play: boolean; children: React.ReactNode }) {
-  const reduceMotion = useReducedMotion();
-  const scale = useSharedValue(play && !reduceMotion ? 0.6 : 1);
-  useEffect(() => {
-    if (scale.value !== 1) scale.value = withSpring(1, SPRING.pop);
-  }, [scale]);
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  return <Animated.View style={style}>{children}</Animated.View>;
+  /** A slim line for a list inside a card, instead of a card of its own. */
+  slim?: boolean;
 }
 
 export const DIFFICULTY_LABELS: Readonly<Record<Quest['difficulty'], string>> = {
@@ -73,6 +66,7 @@ export function QuestRow({
   onPress,
   onComplete,
   showPillarLabel = false,
+  slim = false,
 }: QuestRowProps) {
   useTheme();
   const { t } = useTranslation();
@@ -100,7 +94,7 @@ export function QuestRow({
   const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: press.value }] }));
   const xpStyle = useAnimatedStyle(() => ({ transform: [{ scale: xpBump.value }] }));
   // Block tiles: the whole row takes the pillar color with black text.
-  const block = blockTiles();
+  const block = blockTiles() && !slim;
   const tileInk = colors.onAccent;
   const blockRow = block
     ? { backgroundColor: pillarColor, borderWidth: 0 }
@@ -112,7 +106,7 @@ export function QuestRow({
       onPress={onPress ? () => onPress(quest) : undefined}
       disabled={!onPress || dimmed}
       pressedScale={0.98}
-      style={[styles.row, blockRow, dimmed && styles.dimmed]}
+      style={[styles.row, slim && styles.slim, blockRow, dimmed && styles.dimmed]}
     >
       {onComplete && !quest.completed && !dimmed ? (
         <Animated.View style={pressStyle}>
@@ -148,7 +142,6 @@ export function QuestRow({
         />
         </Animated.View>
       ) : quest.completed ? (
-        <PopIn play={justDone}>
         <DrawnCheck
           animate={justDone}
           color={block ? pillarColor : colors.onAccent}
@@ -158,15 +151,14 @@ export function QuestRow({
             block && { backgroundColor: tileInk, borderColor: tileInk },
           ]}
         />
-        </PopIn>
-      ) : (
+      ) : onComplete ? (
         <View
           style={[
             styles.check,
             block && { borderColor: tileInk, backgroundColor: 'transparent' },
           ]}
         />
-      )}
+      ) : null}
       <View style={styles.body}>
         <Txt
           variant="bodySemi"
@@ -175,28 +167,26 @@ export function QuestRow({
         >
           {quest.title}
         </Txt>
-        <View style={styles.metaRow}>
+        <View style={[styles.metaRow, slim && styles.metaSlim]}>
+          {slim ? <View style={[styles.dot, { backgroundColor: pillarColor }]} /> : null}
           <Txt
             variant="caption"
             color={block ? withAlpha(tileInk, 0.68) : colors.inkSoft}
             style={styles.metaText}
-            numberOfLines={1}
+            numberOfLines={slim ? 1 : 2}
           >
-            {showPillarLabel
-              ? `${PILLAR_LABELS[quest.pillar]} · ${DIFFICULTY_LABELS[quest.difficulty]}`
-              : DIFFICULTY_LABELS[quest.difficulty]}
+            {/* A slim row is narrow: with a time, the difficulty is left out. */}
+            {[
+              showPillarLabel && PILLAR_LABELS[quest.pillar],
+              !(slim && showPillarLabel && quest.time_estimate_minutes) && DIFFICULTY_LABELS[quest.difficulty],
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             {quest.time_estimate_minutes ? ` · ${t('questRow.minutes', { count: quest.time_estimate_minutes })}` : ''}
           </Txt>
           {quest.is_ai_generated ? (
-            <View style={[styles.coachTag, block && { backgroundColor: withAlpha(tileInk, 0.12) }]}>
-              <SparklesGlyph size={12} color={block ? tileInk : colors.accent} />
-              <Txt
-                variant="caption"
-                color={block ? tileInk : colors.accent}
-                style={styles.coachText}
-              >
-                {t('questRow.coachPick')}
-              </Txt>
+            <View accessible accessibilityLabel={t('questRow.coachPick')} style={styles.coachMark}>
+              <SparklesGlyph size={12} color={block ? tileInk : accentInk()} />
             </View>
           ) : null}
           {dimmed ? (
@@ -206,9 +196,9 @@ export function QuestRow({
           ) : null}
         </View>
       </View>
-      <Animated.View style={[styles.xpPill, block && { backgroundColor: tileInk }, xpStyle]}>
-        <StarGlyph size={13} />
-        <Txt variant="bodySemi" color={block ? colors.ink : colors.ink} style={styles.xp}>
+      <Animated.View style={[styles.xpPill, slim && styles.xpSlim, block && { backgroundColor: tileInk }, xpStyle]}>
+        {slim ? null : <StarGlyph size={13} />}
+        <Txt variant="bodySemi" color={block ? colors.ink : colors.ink} style={[styles.xp, slim && styles.xpTextSlim]}>
           {t('common.xpPlus', { count: quest.xp_reward })}
         </Txt>
       </Animated.View>
@@ -226,6 +216,30 @@ const styles = themed(() =>
       ...softSurface(1),
       borderRadius: radius.md + 2,
       marginBottom: spacing.md,
+    },
+    // At least 56 high: the check keeps its full touch target.
+    slim: {
+      minHeight: 56,
+      paddingVertical: spacing.sm + 2,
+      paddingHorizontal: 0,
+      marginBottom: 0,
+      borderRadius: 0,
+      borderWidth: 0,
+      borderBottomWidth: borderWidth.hairline,
+      borderColor: withAlpha(colors.ink, 0.1),
+      backgroundColor: 'transparent',
+      shadowOpacity: 0,
+      elevation: 0,
+    },
+    metaSlim: { flexWrap: 'nowrap' },
+    dot: { width: 7, height: 7, borderRadius: 4, marginEnd: spacing.xs + 2 },
+    coachMark: { marginStart: spacing.xs + 2 },
+    xpTextSlim: { marginStart: 0, fontSize: 12, lineHeight: 16 },
+    xpSlim: {
+      paddingVertical: 3,
+      backgroundColor: 'transparent',
+      borderWidth: borderWidth.hairline,
+      borderColor: withAlpha(colors.ink, 0.2),
     },
     dimmed: {
       opacity: 0.55,
@@ -255,22 +269,9 @@ const styles = themed(() =>
       marginTop: 3,
     },
     metaText: {
+      flexShrink: 1,
       fontSize: 13,
       lineHeight: 18,
-    },
-    coachTag: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginStart: spacing.sm,
-      paddingHorizontal: spacing.sm - 1,
-      paddingVertical: 1,
-      borderRadius: radius.pill,
-      backgroundColor: withAlpha(colors.accent, 0.12),
-    },
-    coachText: {
-      fontSize: 12,
-      lineHeight: 16,
-      marginStart: 4,
     },
     xpPill: {
       flexDirection: 'row',

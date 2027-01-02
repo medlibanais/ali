@@ -134,6 +134,9 @@ jobs:
       - name: Start local Supabase
         run: npx supabase start -x studio,imgproxy,vector,logflare,supavisor,edge-runtime
 
+      - name: Coach lines are private and written by the server only (pgTAP)
+        run: npx supabase test db supabase/tests/coach_daily_lines_test.sql
+
       - name: Run tests/e2e.ps1
         shell: pwsh
         run: ./tests/e2e.ps1
@@ -268,6 +271,16 @@ jobs:
           disable-animations: true
           working-directory: mobile
           script: npx detox test -c android.emu.release --headless --cleanup --record-logs failing --take-screenshots failing
+
+      # Real Android pictures of the main screens, to review the design.
+      - name: Upload screen pictures
+        if: always() && steps.detox.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-screens
+          path: mobile/e2e/artifacts/screens
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload Detox artifacts on failure
         if: failure() && steps.detox.outputs.present == 'true'

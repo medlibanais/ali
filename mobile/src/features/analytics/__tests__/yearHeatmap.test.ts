@@ -1,7 +1,19 @@
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 
 // eslint-disable-next-line import/first
-import { addDays, buildYearGrid, todayInTimezone, xpIntensity, xpScaleMax } from '../yearHeatmap';
+import { addDays, buildYearGrid, hourInTimezone, todayInTimezone, xpIntensity, xpScaleMax } from '../yearHeatmap';
+
+describe('hourInTimezone', () => {
+  const now = new Date('2026-11-14T23:30:00Z');
+  it('reads the clock of the timezone, with midnight as 0', () => {
+    expect(hourInTimezone('UTC', now)).toBe(23);
+    expect(hourInTimezone('Africa/Tunis', now)).toBe(0);
+  });
+  it('uses the device without a known timezone', () => {
+    expect(hourInTimezone(null, now)).toBe(now.getHours());
+    expect(hourInTimezone('Not/AZone', now)).toBe(now.getHours());
+  });
+});
 
 describe('buildYearGrid', () => {
   it('lays out exactly 365 days ending today in Sunday-first weeks', () => {

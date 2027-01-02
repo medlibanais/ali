@@ -247,7 +247,7 @@ run `npx supabase db push`), so it follows the account to a new phone.
   `direction: 'rtl'`); Android's own RTL flag (`I18nManager.forceRTL`)
   takes effect after the app is closed and reopened, which mostly affects
   system parts such as the keyboard and back gesture. Arabic text uses the
-  Cairo font, because Anton, Inter and JetBrains Mono have no Arabic letters.
+  Cairo font, because Inter and JetBrains Mono have no Arabic letters.
 - Use `marginStart`/`marginEnd` (not Left/Right) in new styles so they flip.
 - Text written by the server stays in English for now: coach replies,
   generated and predefined quests, push notifications, weekly insights and

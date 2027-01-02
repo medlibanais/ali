@@ -5,7 +5,7 @@ import React from 'react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import TestRenderer, { act } from 'react-test-renderer';
-import { Pressable } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import themeReducer from '../../store/slices/themeSlice';
 
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
@@ -14,23 +14,38 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 jest.mock('../Glass', () => ({ __esModule: true, default: () => null }));
 jest.mock('@react-navigation/bottom-tabs', () => ({
+  BottomTabBarHeightContext: jest.requireActual('react').createContext(undefined),
   BottomTabBarHeightCallbackContext: jest.requireActual('react').createContext(undefined),
 }));
+let mockReaction: (() => void) | null = null;
+jest.mock('../HorizonBackground', () => ({ __esModule: true, default: () => null }));
 jest.mock('react-native-reanimated', () => {
+  const { useRef } = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
   return {
     __esModule: true,
-    default: { View },
-    Easing: { bezier: () => undefined },
+    default: { View, ScrollView: View },
+    ReduceMotion: { Never: 'never' },
+    makeMutable: (value: unknown) => ({ value }),
+    runOnJS: (fn: unknown) => fn,
+    useFrameCallback: () => ({ setActive: () => undefined }),
+    useAnimatedReaction: (read: () => unknown, react: (now: unknown, last: unknown) => void) => {
+      mockReaction = () => react(read(), null);
+    },
     useAnimatedStyle: (style: () => object) => style(),
-    useReducedMotion: () => true,
-    useSharedValue: (value: number) => ({ value }),
+    useReducedMotion: () => mockReduce,
+    useSharedValue: (value: number) => useRef({ value }).current,
     withTiming: (value: number) => value,
+    withSpring: (value: number) => value,
   };
 });
 
-// eslint-disable-next-line import/first
+let mockReduce = true;
+
+/* eslint-disable import/first */
 import FloatingDock, { type FloatingDockProps } from '../FloatingDock';
+import { dockScroll } from '../Screen';
+/* eslint-enable import/first */
 
 const state: FloatingDockProps['state'] = {
   type: 'tab',
@@ -72,9 +87,24 @@ function setup(prevented = false) {
     );
   });
   const { root } = renderer as unknown as TestRenderer.ReactTestRenderer;
+  const again = () =>
+    act(() => {
+      renderer?.update(
+        <Provider store={store}>
+          <FloatingDock
+            state={{ ...state }}
+            descriptors={descriptors}
+            navigation={navigation}
+            insets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+            icons={icons}
+          />
+        </Provider>,
+      );
+    });
+  const bar = () => StyleSheet.flatten(root.findAll((n) => n.props.accessibilityRole === 'tablist')[0].props.style);
   const tab = (label: string) =>
     root.findAll((n) => n.type === Pressable && n.props.accessibilityLabel === label)[0];
-  return { emit, dispatch, tab };
+  return { emit, dispatch, tab, again, bar };
 }
 
 afterEach(() => {
@@ -117,4 +147,37 @@ it('emits tabLongPress without switching tab', () => {
   expect(emit).toHaveBeenCalledTimes(1);
   expect(emit).toHaveBeenCalledWith({ type: 'tabLongPress', target: 'profile-key' });
   expect(dispatch).not.toHaveBeenCalled();
+});
+
+describe('hiding', () => {
+  /** What the dock does after the page scrolled this way. */
+  const scrolled = (direction: -1 | 0 | 1, reduce: boolean) => {
+    mockReduce = reduce;
+    const dock = setup();
+    dockScroll.value = { offset: 300, direction };
+    mockReaction?.();
+    dock.again();
+    return dock;
+  };
+  afterEach(() => {
+    mockReduce = true;
+  });
+
+  it('slides away going down and is there going up', () => {
+    const shift = (d: -1 | 0 | 1) => (scrolled(d, false).bar().transform as { translateY: number }[])[0].translateY;
+    expect(shift(1)).toBeGreaterThan(60);
+    expect(shift(-1)).toBe(0);
+  });
+
+  it('fades without motion, out of reach once it is gone', () => {
+    const style = scrolled(1, true).bar();
+    expect(style.opacity).toBe(0);
+    expect((style.transform as { translateY: number }[])[0].translateY).toBeGreaterThan(60);
+  });
+
+  it('comes back when a tab gets the keyboard focus', () => {
+    const { tab } = scrolled(1, false);
+    act(() => tab('Today').props.onFocus());
+    expect(dockScroll.value).toEqual({ offset: 0, direction: 0 });
+  });
 });

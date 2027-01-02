@@ -22,6 +22,8 @@ jest.mock('../../../lib/offlineQueue', () => ({
   // The clock below stands at noon UTC.
   localDateOf: (date: Date) => date.toISOString().slice(0, 10),
 }));
+jest.mock('../../analytics/streakPrediction', () => ({ HIGH_RISK_BELOW: 30, useStreakPrediction: () => ({ data: null }) }));
+jest.mock('../../../components/GlowBurst', () => ({ __esModule: true, default: () => null }));
 jest.mock('../../analytics/api', () => ({ useScoresRange: () => mockSeries }));
 jest.mock('../../../components/charts/ScoreRing', () => ({ __esModule: true, default: () => null }));
 jest.mock('../../../components/charts/BarChartSvg', () => ({ __esModule: true, default: () => null }));

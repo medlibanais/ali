@@ -65,7 +65,7 @@ it('renders a year once and only redraws the highlight on tap', () => {
   });
   const renderer = tree as unknown as TestRenderer.ReactTestRenderer;
   const root = renderer.root;
-  // Let the cascade finish (53 columns, 14 ms apart, 360 ms each).
+  // Let the cascade finish (700 ms at most).
   act(() => {
     jest.runAllTimers();
   });

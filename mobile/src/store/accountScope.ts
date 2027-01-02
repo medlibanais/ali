@@ -11,6 +11,7 @@
 // the account "epoch" it started in, and its result is dropped when the
 // epoch has moved on. Auth thunks are exempt: they are what moves it.
 
+import { clearSeen } from '../lib/motionRecipes';
 import {
   isAnyOf,
   type Middleware,
@@ -18,7 +19,8 @@ import {
   type UnknownAction,
 } from '@reduxjs/toolkit';
 import { clearAllInterviews } from '../features/interview/interview';
-import { login, logout, restoreSession, sessionExpired } from './slices/authSlice';
+import { setDemo } from '../lib/demoMode';
+import { demoStarted, login, logout, restoreSession, sessionExpired, sessionSwitching } from './slices/authSlice';
 
 /** Slices that hold one account's data and are cleared between accounts. */
 export const ACCOUNT_SLICES = [
@@ -38,6 +40,8 @@ interface AuthLike {
 }
 
 const isSignedOut = isAnyOf(sessionExpired, logout.fulfilled, logout.rejected);
+/** Into or out of demo mode: both sides start from an empty store. */
+const isSwitch = isAnyOf(demoStarted, sessionSwitching);
 const isSignedIn = isAnyOf(login.fulfilled, restoreSession.fulfilled);
 
 /**
@@ -45,7 +49,7 @@ const isSignedIn = isAnyOf(login.fulfilled, restoreSession.fulfilled);
  * one than the account whose data is in the store.
  */
 export function endsAccount(action: UnknownAction, currentUserId: string | null): boolean {
-  if (isSignedOut(action)) return true;
+  if (isSignedOut(action) || isSwitch(action)) return true;
   if (isSignedIn(action)) {
     const next = (action.payload as AuthPayload)?.userId ?? null;
     return next !== null && currentUserId !== null && next !== currentUserId;
@@ -106,6 +110,7 @@ export const accountScopeMiddleware: Middleware<object, AuthLike> = (api) => (ne
     endsAccount(a, api.getState().auth.userId)
   ) {
     epoch += 1;
+    clearSeen();
   }
 
   const meta = a.meta;
@@ -136,6 +141,8 @@ export const accountScopeMiddleware: Middleware<object, AuthLike> = (api) => (ne
   const result = next(action);
   // Unfinished interview answers (they can hold a religion) do not outlive
   // the session. All of them: the store may not know whose session it was.
+  // The demo ends with the real session it was started from.
+  if (isSignedOut(a)) setDemo(false);
   if (sessionExpired.match(a)) clearAllInterviews();
   return result;
 };

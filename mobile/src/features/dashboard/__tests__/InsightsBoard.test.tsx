@@ -106,13 +106,14 @@ describe('the life score card', () => {
   it('stays empty, without an average, until a quest is finished', () => {
     const texts = cardTexts('insights-line', { rows: [day(0)] });
     expect(texts).toContain(EMPTY);
-    expect(texts.some((text) => text.startsWith('Average'))).toBe(false);
+    expect(texts).not.toContain('average');
   });
 
   it('shows the average from the first finished quest', () => {
     const texts = cardTexts('insights-line', { rows: [day(1)] });
     expect(texts).not.toContain(EMPTY);
-    expect(texts).toContain('Average 20');
+    expect(texts).toContain('20');
+    expect(texts).toContain('average');
   });
 });
 

@@ -7,6 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { ChartSkeleton } from '../../components/CardStates';
 import BarChartSvg from '../../components/charts/BarChartSvg';
+import { pastAverage } from '../../components/charts/barScale';
+import GlowBurst from '../../components/GlowBurst';
 import ScoreRing from '../../components/charts/ScoreRing';
 import { BentoRow } from '../../components/GlassCard';
 import InsightHeadline from '../../components/InsightHeadline';
@@ -18,11 +20,14 @@ import { appLocale } from '../../i18n';
 import { bestStreakLabel, streakLabel } from '../../lib/format';
 import { staggerDelay } from '../../lib/motion';
 import { useAppSelector } from '../../store/hooks';
-import { selectActiveCount, selectDoneCount } from '../../store/selectors/today';
-import { colors, layout, spacing, withAlpha } from '../../theme/tokens';
+import { selectActiveCount, selectDoneCount, selectPillarProgress } from '../../store/selectors/today';
+import { colors, layout, PILLARS, spacing, withAlpha } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
+import { hourInTimezone, todayInTimezone } from '../analytics/yearHeatmap';
+import { useStreakPrediction } from '../analytics/streakPrediction';
+import { streakWord } from './streak';
 import ChartCard, { dayTitle, weekdayShort } from './ChartCard';
-import { todayHeadline } from './headline';
+import { factTexts, todayFacts, todayHeadline } from './headline';
 import { lastDays, type DayPoint } from './series';
 import {
   useDashboardSeries,
@@ -38,16 +43,52 @@ export const TodayHeadline = memo(function TodayHeadline() {
   const active = useAppSelector(selectActiveCount);
   const error = useAppSelector((state) => state.quests.error !== null);
   const status = useQuestsStatus();
-  // Yesterday's list says nothing about today.
-  const total = status === 'ready' ? active : 0;
-  const open = status === 'ready' ? active - done : 0;
-  const failed = status === 'ready' ? error : status === 'error';
+  const progress = useProgressStatus();
+  const currentStreak = useAppSelector((state) => state.gamification.currentStreak);
+  const pillars = useAppSelector(selectPillarProgress);
+  const timezone = useAppSelector((state) => state.user.profile?.timezone);
+  const date = todayInTimezone(timezone);
+  const hour = hourInTimezone(timezone);
+  const xpToday = useAppSelector((state) => (state.gamification.xpDate === date ? state.gamification.xpToday : null));
+  // Yesterday's list says nothing about today. The streak belongs to the
+  // sentence, so it waits for that too instead of changing while it appears.
+  const ready = status === 'ready' && progress !== 'loading';
+  const total = ready ? active : 0;
+  const open = ready ? active - done : 0;
+  const failed = ready ? error : status === 'error';
+  const streak = progress === 'ready' ? currentStreak : null;
   const focus = useFocusPillar();
-  const headline = useMemo(
-    () => todayHeadline({ scores, openQuests: open, totalQuests: total, failed, focus }),
-    [scores, open, total, failed, focus],
+  const { i18n } = useTranslation();
+  const input = useMemo(
+    () => ({
+      scores,
+      openQuests: open,
+      totalQuests: total,
+      failed,
+      focus,
+      streak,
+      openPillars: PILLARS.filter((p) => pillars[p].done < pillars[p].total),
+      date,
+      hour,
+    }),
+    [scores, open, total, failed, focus, streak, pillars, date, hour],
   );
-  return <InsightHeadline testID="today-headline" text={useHeadlineText(headline)} />;
+  const headline = useMemo(() => todayHeadline(input), [input]);
+  const facts = useMemo(
+    () => factTexts(todayFacts({ ...input, xpToday }, headline)),
+    // The facts follow the app language.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [input, xpToday, headline, i18n.language],
+  );
+  const text = useHeadlineText(headline);
+  return (
+    <InsightHeadline
+      testID="today-headline"
+      text={text}
+      revealKey={ready ? 'today.headline' : undefined}
+      facts={ready ? (facts.length > 0 ? facts : undefined) : status === 'error' ? undefined : []}
+    />
+  );
 });
 
 const LifeScoreTile = memo(function LifeScoreTile() {
@@ -108,35 +149,60 @@ const StreakTile = memo(function StreakTile({ onFreeze }: { onFreeze: () => void
   const active = points.filter((p) => (p.day?.completed ?? 0) > 0).length;
   const progress = useProgressStatus();
   const known = progress === 'ready';
+  const timezone = useAppSelector((state) => state.user.profile?.timezone);
+  const userId = useAppSelector((state) => state.auth?.userId ?? null);
+  const listReady = useQuestsStatus() === 'ready';
+  const doneNow = useAppSelector(selectDoneCount);
+  const { data: prediction } = useStreakPrediction(known && streak > 0 ? userId : null);
+  const word = streakWord({
+    streak: known ? streak : 0,
+    doneToday: listReady ? doneNow > 0 : null,
+    hour: hourInTimezone(timezone),
+    today: todayInTimezone(timezone),
+    prediction,
+  });
+  const say = {
+    milestone: () => t('dashboard.streakMilestone', { n: streak }),
+    today: () => t('dashboard.streakToday'),
+    tomorrow: () => t('dashboard.streakTomorrow'),
+  };
+  const caption = !known
+    ? undefined
+    : word
+      ? say[word]()
+      : streak > 0
+        ? t('dashboard.freezeHint')
+        : bestStreakLabel(best);
   const spoken = !known
     ? `${t('today.streak')}: ${progress === 'loading' ? t('common.loading') : t('dashboard.noData')}`
     : streak > 0
-      ? t('today.tapToUseA', { streak: streakLabel(streak) })
+      ? `${t('today.tapToUseA', { streak: streakLabel(streak) })}. ${bestStreakLabel(best)}${word ? `. ${say[word]()}` : ''}`
       : `${t('today.streak')}: ${streakLabel(streak)}. ${bestStreakLabel(best)}`;
   return (
     <StatTile
       testID="today-streak"
       label={t('today.streak')}
-      value={known ? streak : undefined}
+      value={known ? streak : progress === 'error' ? null : undefined}
+      revealKey="today.streak"
       unit={t('dashboard.dayUnit', { count: streak })}
-      caption={!known ? undefined : streak > 0 ? t('dashboard.freezeHint') : bestStreakLabel(best)}
+      caption={caption}
+      chip={known && streak > 0 && best > 0 ? t('dashboard.streakBest', { n: best }) : undefined}
+      behind={word === 'milestone' ? <GlowBurst name={`streak.${streak}`} /> : undefined}
       accessibilityLabel={status === 'ready' ? `${spoken}. ${t('dashboard.weekDots', { active })}` : spoken}
       onPress={known && streak > 0 ? onFreeze : undefined}
     >
       {progress === 'loading' ? (
-        <Skeleton height={42} width="50%" style={styles.numberLoading} />
-      ) : progress === 'error' && status !== 'error' ? (
-        // With both missing, the line below already says it.
-        <Txt variant="caption" style={styles.numberLoading}>
-          {t('dashboard.noData')}
-        </Txt>
+        <Skeleton height={34} width="50%" style={styles.numberLoading} />
       ) : null}
       {status === 'loading' ? (
         <Skeleton height={BAR_MAX} style={styles.weekLoading} />
       ) : status === 'error' ? (
-        <Txt variant="caption" style={styles.weekLoading}>
-          {t('dashboard.noData')}
-        </Txt>
+        // Without a streak the number above already says it.
+        known && (
+          <Txt variant="caption" style={styles.weekLoading}>
+            {t('dashboard.noData')}
+          </Txt>
+        )
       ) : (
         <WeekBars points={points} />
       )}
@@ -159,13 +225,16 @@ const XpWeekCard = memo(function XpWeekCard({ onRetry }: { onRetry: () => void }
   const week = points.reduce((sum, p) => sum + (p.day?.xp ?? 0), 0);
   // Which empty text is true depends on the total, so an empty week waits for it.
   const status = seriesStatus === 'ready' && week === 0 ? progress : seriesStatus;
+  const usual = pastAverage(data);
   const xp = (value: number) => t('dashboard.xpValue', { xp: value.toLocaleString(appLocale()) });
   return (
     <ChartCard
       label={t('dashboard.xpWeek')}
-      hint={status === 'ready' ? xp(week) : undefined}
+      value={week}
+      unit={t('dashboard.unitXp')}
+      revealKey="today.xpWeek"
       status={status}
-      skeleton={<ChartSkeleton height={150} bars />}
+      skeleton={<ChartSkeleton height={176} bars={7} />}
       empty={week > 0 ? null : totalXp > 0 ? t('dashboard.chartIdle') : t('dashboard.chartEmpty')}
       onRetry={() => {
         retry();
@@ -189,6 +258,10 @@ const XpWeekCard = memo(function XpWeekCard({ onRetry }: { onRetry: () => void }
     >
       <BarChartSvg
         data={data}
+        height={176}
+        revealKey="today.xpBars"
+        tooltipLabel={t('dashboard.xpWeek')}
+        reference={usual === null ? null : { value: usual, label: t('dashboard.pastAverage', { xp: xp(usual) }) }}
         accessibilityLabel={t('dashboard.xpWeekA11y', { xp: xp(week) })}
         formatValue={(v) => (v === null ? t('dashboard.noData') : xp(v))}
       />
@@ -199,8 +272,11 @@ const XpWeekCard = memo(function XpWeekCard({ onRetry }: { onRetry: () => void }
 export const TodayBoard = memo(function TodayBoard({
   onFreeze,
   onRetry,
+  children,
 }: {
   onFreeze: () => void;
+  /** Cards between the tiles and the week chart. */
+  children?: React.ReactNode;
   /** Reloads the quests and the progress. */
   onRetry: () => void;
 }) {
@@ -213,6 +289,7 @@ export const TodayBoard = memo(function TodayBoard({
           <StreakTile onFreeze={onFreeze} />
         </BentoRow>
       </FadeInUp>
+      {children}
       <FadeInUp delay={staggerDelay(4)}>
         <XpWeekCard onRetry={onRetry} />
       </FadeInUp>
@@ -223,11 +300,10 @@ export const TodayBoard = memo(function TodayBoard({
 const styles = StyleSheet.create({
   board: { gap: layout.gap, marginTop: layout.gap },
   // As tall as the ring, so the tile keeps its size without one.
-  ring: { marginTop: spacing.md, minHeight: 100, alignItems: 'center', justifyContent: 'center' },
-  week: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs, height: BAR_MAX, marginTop: spacing.md, direction: 'ltr' },
-  weekLoading: { marginTop: spacing.md },
-  // Together 50 high, the line of the number it stands for.
-  numberLoading: { marginTop: spacing.sm, marginBottom: 8 },
+  ring: { minHeight: 100, alignItems: 'center', justifyContent: 'center' },
+  week: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs, height: BAR_MAX, direction: 'ltr' },
+  weekLoading: { marginTop: spacing.xs },
+  numberLoading: { marginBottom: spacing.md },
   dayBar: { flex: 1, borderRadius: 4 },
   total: { alignItems: 'flex-end' },
 });

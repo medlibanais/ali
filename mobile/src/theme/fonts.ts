@@ -1,13 +1,12 @@
 // Direct ttf references so Metro bundles only the weights the design
 // system uses, instead of every weight shipped by the font packages.
-// Anton sets the titles (tall condensed caps), Inter carries body text and
-// JetBrains Mono the small uppercase labels. Cairo carries Arabic: none of
-// the Latin faces have Arabic glyphs.
+// Inter carries titles, text and numbers, JetBrains Mono the small uppercase
+// labels of the 'zine' themes. Cairo carries Arabic: none of the Latin faces
+// have Arabic glyphs.
 
 declare const require: (name: string) => unknown;
 
 export const appFonts: Record<string, number> = {
-  Anton_400Regular: require('@expo-google-fonts/anton/Anton_400Regular.ttf') as number,
   Inter_300Light: require('@expo-google-fonts/inter/Inter_300Light.ttf') as number,
   Inter_400Regular: require('@expo-google-fonts/inter/Inter_400Regular.ttf') as number,
   Inter_500Medium: require('@expo-google-fonts/inter/Inter_500Medium.ttf') as number,
@@ -22,7 +21,6 @@ export const appFonts: Record<string, number> = {
 
 /** Arabic stand-in for each Latin face, matched by weight. */
 const ARABIC_FACE: Record<string, string> = {
-  Anton_400Regular: 'Cairo_700Bold',
   Inter_300Light: 'Cairo_400Regular',
   Inter_400Regular: 'Cairo_400Regular',
   Inter_500Medium: 'Cairo_400Regular',
@@ -32,6 +30,11 @@ const ARABIC_FACE: Record<string, string> = {
   JetBrainsMono_600SemiBold: 'Cairo_600SemiBold',
 };
 
-export function arabicFontFor(family: string | undefined): string {
+/**
+ * `size` lets large Inter Medium (headlines, titles) become Cairo SemiBold,
+ * whose strokes are the closer match; small Medium text stays Regular.
+ */
+export function arabicFontFor(family: string | undefined, size = 0): string {
+  if (family === 'Inter_500Medium' && size >= 24) return 'Cairo_600SemiBold';
   return (family && ARABIC_FACE[family]) || 'Cairo_400Regular';
 }

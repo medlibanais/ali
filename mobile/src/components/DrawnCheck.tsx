@@ -11,11 +11,11 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withDelay,
-  withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
+import { checkPop } from '../lib/motionRecipes';
+import { playTo } from '../lib/useReveal';
 import { colors } from '../theme/tokens';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -34,15 +34,12 @@ export function DrawnCheck({ animate, size = 14, color = colors.onAccent, style 
   const reduceMotion = useReducedMotion();
   const play = useRef(animate && !reduceMotion).current;
   const draw = useSharedValue(play ? 0 : 1);
-  const pop = useSharedValue(play ? 0.6 : 1);
+  const pop = useSharedValue(play ? checkPop.first.scaleFrom : 1);
 
   useEffect(() => {
     if (!play) return;
-    pop.value = withSequence(
-      withTiming(1.18, { duration: 140, easing: Easing.out(Easing.quad) }),
-      withSpring(1, { mass: 1, stiffness: 260, damping: 14 }),
-    );
-    draw.value = withDelay(90, withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) }));
+    pop.value = playTo(1, checkPop, 'first');
+    draw.value = withDelay(60, withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }));
   }, [play, draw, pop]);
 
   const boxStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));

@@ -1,4 +1,17 @@
-import { areaPath, barLayout, linearScale, nearestIndex, niceMax, segmentsOf, smoothPath, type Pt } from '../scale';
+import {
+  areaPath,
+  barLayout,
+  fadeStops,
+  gapPath,
+  linearScale,
+  nearestIndex,
+  niceMax,
+  niceRange,
+  segmentsOf,
+  smoothPath,
+  summaryOf,
+  type Pt,
+} from '../scale';
 
 /** Every number in a path, in order. */
 const numbers = (d: string) => (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
@@ -27,6 +40,34 @@ describe('niceMax', () => {
     [251, 300],
     [1000, 1000],
   ])('%p -> %p', (value, expected) => expect(niceMax(value)).toBe(expected));
+});
+
+describe('niceRange', () => {
+  it.each([
+    ['a month between 55 and 80', [55, null, 80], [50, 75, 100]],
+    ['a calm month', [64, 66, 65], [60, 70, 80]],
+    ['the same value every day', [68, 68, 68], [60, 70, 80]],
+    ['one day', [72], [70, 80, 90]],
+    ['only zeros', [0, 0], [0, 10, 20]],
+    ['only full scores', [100, 100], [80, 90, 100]],
+    ['the whole scale', [0, 100], [0, 50, 100]],
+    ['no data', [null, null], [0, 50, 100]],
+    ['no days', [], [0, 50, 100]],
+  ])('%s', (_name, values, ticks) => expect(niceRange(values).ticks).toEqual(ticks));
+
+  it('holds every value, stays inside 0 to 100 and leaves air around the line', () => {
+    for (let low = 0; low <= 100; low += 1) {
+      for (let high = low; high <= 100; high += 1) {
+        const { lo, hi } = niceRange([low, high]);
+        expect(lo).toBeGreaterThanOrEqual(0);
+        expect(hi).toBeLessThanOrEqual(100);
+        expect(hi - lo).toBeGreaterThanOrEqual(20);
+        expect(lo === 0 || lo < low).toBe(true);
+        expect(hi === 100 || hi > high).toBe(true);
+      }
+    }
+  });
+  it('follows another maximum', () => expect(niceRange([5, 9], 10).ticks).toEqual([0, 5, 10]));
 });
 
 describe('segmentsOf', () => {
@@ -64,6 +105,90 @@ describe('smoothPath', () => {
   });
 });
 
+/** Points on a drawn path, 20 per curve. */
+function sampled(d: string): Pt[] {
+  const out: Pt[] = [];
+  let from: Pt = { x: 0, y: 0 };
+  for (const [, kind, body] of d.matchAll(/([MC])([^MC]+)/g)) {
+    const n = numbers(body);
+    if (kind === 'M') {
+      from = { x: n[0], y: n[1] };
+      out.push(from);
+      continue;
+    }
+    const a = from;
+    const on = (t: number, p0: number, p1: number, p2: number, p3: number) =>
+      (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3 * p3;
+    for (let k = 1; k <= 20; k += 1) {
+      out.push({ x: on(k / 20, a.x, n[0], n[2], n[4]), y: on(k / 20, a.y, n[1], n[3], n[5]) });
+    }
+    from = { x: n[4], y: n[5] };
+  }
+  return out;
+}
+
+describe('the drawn curve, 1 to 28 days', () => {
+  // A fixed pseudo-random series, so a failure can be repeated.
+  const score = (i: number) => Math.round(Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 100);
+
+  it.each(Array.from({ length: 28 }, (_, i) => i + 1))('%i days: between its two days at every point', (days) => {
+    const pts = Array.from({ length: days }, (_, i) => ({ x: i * 10, y: score(i) }));
+    const curve = sampled(smoothPath(pts).d);
+    expect(curve[curve.length - 1]).toEqual(pts[days - 1]);
+    for (const p of curve) {
+      const i = Math.min(days - 1, Math.floor(p.x / 10 + 1e-6));
+      const a = pts[i].y;
+      const b = pts[Math.min(days - 1, i + 1)].y;
+      // The path is rounded to 0.01.
+      expect(p.y).toBeGreaterThanOrEqual(Math.min(a, b) - 0.02);
+      expect(p.y).toBeLessThanOrEqual(Math.max(a, b) + 0.02);
+    }
+  });
+  it('is flat when all values are equal', () => {
+    const curve = sampled(smoothPath([0, 10, 20].map((x) => ({ x, y: 40 }))).d);
+    expect(new Set(curve.map((p) => Math.round(p.y * 100) / 100))).toEqual(new Set([40]));
+  });
+});
+
+describe('gaps', () => {
+  const segments = [
+    [{ x: 0, y: 5 }, { x: 100, y: 7 }],
+    [{ x: 150, y: 9 }],
+    [{ x: 200, y: 3 }, { x: 210, y: 4 }],
+  ];
+  it('are hinted from the last known day to the next', () => {
+    expect(gapPath(segments)).toBe('M100,7 L150,9 M150,9 L200,3');
+    expect(gapPath(segments.slice(0, 1))).toBe('');
+    expect(gapPath([])).toBe('');
+  });
+  it('fade the fill out at both ends of a segment, and none for a lone day', () => {
+    expect(fadeStops(segments, 400, 20)).toEqual([
+      { offset: 0, opacity: 0 },
+      { offset: 0.05, opacity: 1 },
+      { offset: 0.2, opacity: 1 },
+      { offset: 0.25, opacity: 0 },
+      // Too short for the full fade: it meets in the middle, and is weaker.
+      { offset: 0.5, opacity: 0 },
+      { offset: 0.5125, opacity: 0.25 },
+      { offset: 0.5125, opacity: 0.25 },
+      { offset: 0.525, opacity: 0 },
+    ]);
+    expect(fadeStops(segments, 0, 20)).toEqual([]);
+  });
+});
+
+describe('summaryOf', () => {
+  const day = (title: string, value: number | null) => ({ title, value });
+  it('names the facts of the days with data', () => {
+    const data = [day('Mon', null), day('Tue', 60), day('Wed', null), day('Thu', 81), day('Fri', 70), day('Sat', null)];
+    expect(summaryOf(data)).toEqual({ from: 'Tue', to: 'Fri', first: 60, last: 70, low: 60, high: 81, average: 70, days: 3 });
+  });
+  it('is null without data, never zeros', () => {
+    expect(summaryOf([])).toBeNull();
+    expect(summaryOf([day('Mon', null)])).toBeNull();
+  });
+});
+
 describe('areaPath', () => {
   it('closes the curve on the baseline', () => {
     expect(areaPath([{ x: 0, y: 5 }, { x: 10, y: 5 }], 20)).toMatch(/L10,20 L0,20 Z$/);
@@ -91,5 +216,13 @@ describe('nearestIndex', () => {
     expect(nearestIndex([0, 10, 20], 14)).toBe(1);
     expect(nearestIndex([0, 10, 20], 999)).toBe(2);
     expect(nearestIndex([], 5)).toBe(-1);
+  });
+  it('skips days without data, and takes the earlier day in the middle of a gap', () => {
+    const usable = [true, false, false, false, true];
+    const xs = [0, 10, 20, 30, 40];
+    expect(nearestIndex(xs, 12, usable)).toBe(0);
+    expect(nearestIndex(xs, 20, usable)).toBe(0);
+    expect(nearestIndex(xs, 21, usable)).toBe(4);
+    expect(nearestIndex(xs, 20, xs.map(() => false))).toBe(-1);
   });
 });

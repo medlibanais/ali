@@ -10,13 +10,14 @@
 // bigger than life with the heavy haptic on the same frame (exaggeration);
 // the title card keeps settling after the flip (follow-through). This is
 // the app's peak moment, so it is allowed to run longer than 300 ms.
-// It always uses the Neon palette, like the story card: it is the moment
-// people share, so it looks like GROW whatever theme is set.
+// It always uses the Dusk sky and colors: it is the moment people share, so
+// it looks like GROW whatever theme is set. Over in under three seconds, and
+// the buttons work from the first frame.
 
 import * as Sharing from 'expo-sharing';
 import { useTranslation } from 'react-i18next';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Modal, Platform, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Image, type ImageSourcePropType, Modal, Platform, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   interpolate,
@@ -29,7 +30,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 import Button from '../../components/Button';
 import ProfileAvatar from '../../components/ProfileAvatar';
@@ -37,26 +38,30 @@ import { ShareGlyph } from '../../components/icons';
 import Txt from '../../components/Txt';
 import { useAppSelector } from '../../store/hooks';
 import { THEMES } from '../../theme/themes';
-import { fonts, radius, spacing } from '../../theme/tokens';
+import { fonts, radius, spacing, withAlpha } from '../../theme/tokens';
 import { playHaptic } from '../../lib/haptics';
 import ConfettiBurst from './ConfettiBurst';
 import type { LevelUpInfo } from './logic';
 
-const N = THEMES.neon.colors;
+const SKY = require('../../../assets/images/horizon-dusk.webp') as ImageSourcePropType;
+const N = THEMES.dusk.colors;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 const STAGE = 230;
 const RING_R = 100;
 const RING_LEN = 2 * Math.PI * RING_R;
 const AVATAR = 150;
+const LIGHT = 340;
+
+const ACTIONS = 176;
 
 // Timeline (ms from open).
-const RING_START = 350;
-const RING_MS = 900;
+const RING_START = 200;
+const RING_MS = 700;
 const BURST_AT = RING_START + RING_MS;
-const TEXT_AT = BURST_AT + 100;
-const FLIP_AT = BURST_AT + 650;
-const FLIP_MS = 750;
+const TEXT_AT = BURST_AT + 60;
+const FLIP_AT = BURST_AT + 450;
+const FLIP_MS = 600;
 /** The wind-up before the burst. */
 const CHARGE_MS = 220;
 
@@ -144,6 +149,11 @@ export const LevelUpModal = memo(function LevelUpModal({
       },
     ],
   }));
+  // Brightest on the burst, then it stays as a quiet glow.
+  const lightStyle = useAnimatedStyle(() => ({
+    opacity: 0.25 * ring.value + 0.35 * burst.value + 0.4 * Math.sin(Math.PI * burst.value),
+    transform: [{ scale: 0.8 + 0.2 * burst.value }],
+  }));
   const ringStyle = useAnimatedStyle(() => ({
     opacity: 1 - burst.value,
     transform: [{ scale: 1 + 0.35 * burst.value }],
@@ -203,19 +213,32 @@ export const LevelUpModal = memo(function LevelUpModal({
       <Animated.View style={[styles.overlay, overlayStyle]} accessibilityViewIsModal>
         {/* Everything inside shotRef ends up in the shared picture. */}
         <View ref={shotRef} collapsable={false} style={styles.shot}>
-          <Txt variant="label" color={N.accent} align="center">
+          <Image source={SKY} resizeMode="cover" style={styles.sky} accessible={false} />
+          <View style={styles.dim} />
+          <Txt variant="label" color={N.ink} align="center">
             {t('celebrations.levelUp')}
           </Txt>
           <View style={styles.stage}>
+            <Animated.View style={[styles.light, lightStyle]}>
+              <Svg width={LIGHT} height={LIGHT}>
+                <Defs>
+                  <RadialGradient id="level-light" cx="50%" cy="50%" r="50%">
+                    <Stop offset="0.3" stopColor={N.gold} stopOpacity={0.5} />
+                    <Stop offset="1" stopColor={N.gold} stopOpacity={0} />
+                  </RadialGradient>
+                </Defs>
+                <Circle cx={LIGHT / 2} cy={LIGHT / 2} r={LIGHT / 2} fill="url(#level-light)" />
+              </Svg>
+            </Animated.View>
             <Animated.View style={[StyleSheet.absoluteFill, ringStyle]}>
               <Svg width={STAGE} height={STAGE} viewBox={`0 0 ${STAGE} ${STAGE}`}>
-                <Circle cx={STAGE / 2} cy={STAGE / 2} r={RING_R} stroke={N.paperAlt} strokeWidth={8} fill="none" />
+                <Circle cx={STAGE / 2} cy={STAGE / 2} r={RING_R} stroke={withAlpha(N.ink, 0.14)} strokeWidth={5} fill="none" />
                 <AnimatedCircle
                   cx={STAGE / 2}
                   cy={STAGE / 2}
                   r={RING_R}
                   stroke={N.gold}
-                  strokeWidth={8}
+                  strokeWidth={5}
                   strokeLinecap="round"
                   fill="none"
                   strokeDasharray={`${RING_LEN} ${RING_LEN}`}
@@ -233,7 +256,7 @@ export const LevelUpModal = memo(function LevelUpModal({
                 count={44}
                 shape="radial"
                 speed={620}
-                durationMs={1800}
+                durationMs={1500}
                 delayMs={BURST_AT}
                 at={{ x: STAGE / 2, y: STAGE / 2 }}
                 color={N.gold}
@@ -253,7 +276,7 @@ export const LevelUpModal = memo(function LevelUpModal({
               <Face {...back} label={t('celebrations.youAreNow')} highlight />
             </Animated.View>
           </View>
-          <Txt variant="caption" color={N.inkFaint} align="center" style={styles.brand}>
+          <Txt variant="caption" color={N.inkSoft} align="center" style={styles.brand}>
             {t('celebrations.growWhoAreYou')}
           </Txt>
         </View>
@@ -282,18 +305,22 @@ export const LevelUpModal = memo(function LevelUpModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
-    backgroundColor: 'rgba(4,4,6,0.94)',
+    overflow: 'hidden',
+    backgroundColor: N.paper,
   },
   shot: {
+    flex: 1,
     alignItems: 'center',
-    alignSelf: 'stretch',
-    paddingVertical: spacing.lg,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    paddingHorizontal: spacing.xl,
+    // Room for the buttons, which lie over the picture's empty ground.
+    paddingBottom: ACTIONS,
     backgroundColor: N.paper,
-    borderRadius: radius.lg,
   },
+  sky: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
+  dim: { ...StyleSheet.absoluteFillObject, backgroundColor: withAlpha(N.paper, 0.45) },
+  light: { position: 'absolute', left: (STAGE - LIGHT) / 2, top: (STAGE - LIGHT) / 2 },
   stage: {
     width: STAGE,
     height: STAGE,
@@ -324,13 +351,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: N.outline ?? N.line,
-    backgroundColor: N.card,
+    borderColor: withAlpha(N.ink, 0.16),
+    backgroundColor: withAlpha(N.paper, 0.72),
     backfaceVisibility: 'hidden',
   },
   faceBack: {
-    borderColor: N.gold,
-    borderWidth: 2,
+    borderColor: withAlpha(N.gold, 0.7),
   },
   faceTop: {
     marginTop: 2,
@@ -340,10 +366,12 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   actions: {
-    marginTop: spacing.xl,
+    position: 'absolute',
+    bottom: spacing.xxl,
     alignSelf: 'center',
     width: '100%',
-    maxWidth: 340,
+    maxWidth: 360,
+    paddingHorizontal: spacing.xl,
   },
   note: {
     marginTop: spacing.sm,
